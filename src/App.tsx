@@ -1,0 +1,40 @@
+import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { AdminDashboard } from './components/admin/AdminDashboard'
+import { LoadingScreen } from './components/LoadingScreen'
+import { MainFacilityHub } from './components/MainFacilityHub'
+import { OrientationGate } from './components/OrientationGate'
+import { TopHudBar } from './components/TopHudBar'
+import { FacilityProvider } from './context/FacilityContext'
+import { useFacility } from './context/useFacility'
+
+function FacilityShell() {
+  const { shouldBlockOrientation, viewport, phase } = useFacility()
+
+  // Core System 1: Strictly gate mobile/touch devices while in portrait mode
+  if (shouldBlockOrientation) {
+    return <OrientationGate viewport={viewport} />
+  }
+
+  return (
+    <div className="min-h-screen bg-[#0A0A0A] text-[#F4F39E]">
+      {/* Core System 3: Global top-right HUD (Sound Mute + Instant View) */}
+      <TopHudBar />
+
+      {/* Core System 2 -> 3: Loading Screen into Main Facility Hub */}
+      {phase === 'loading' ? <LoadingScreen /> : <MainFacilityHub />}
+    </div>
+  )
+}
+
+export default function App() {
+  return (
+    <FacilityProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/admin" element={<AdminDashboard />} />
+          <Route path="*" element={<FacilityShell />} />
+        </Routes>
+      </BrowserRouter>
+    </FacilityProvider>
+  )
+}

@@ -1,0 +1,474 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
+import {
+  getAngelaBriefingLines,
+  getWelcomeBriefingLines,
+} from '../data/dialogues'
+import {
+  DAWN_ORDEALS,
+  DAWN_ORDEAL_TYPES,
+  type DawnOrdealType,
+} from '../data/laverneRig'
+import { PORTFOLIO_DATA, type PortfolioDataset } from '../data/portfolioData'
+import { useDeviceState } from '../hooks/useDeviceState'
+import { fetchLivePortfolioDataset } from '../lib/supabasePortfolio'
+import { soundEngine } from '../utils/soundEngine'
+import {
+  FacilityContext,
+  type ActiveDialogue,
+  type ActiveOrdeal,
+  type ActiveWorkEvent,
+  type FacilityContextValue,
+  type FacilityPhase,
+  type SfxKind,
+} from './facilityContextStore'
+
+const STORAGE_KEYS = {
+  soundMuted: 'aki-lobcorp-sound-muted',
+  instantView: 'aki-lobcorp-instant-view',
+  welcomeSeen: 'aki-lobcorp-welcome-seen',
+} as const
+
+/** Dramatic cutscene flash clears after 2.65s while First Warning keeps playing */
+const ORDEAL_BANNER_MS = 2650
+/** Safety fallback auto-suppress timeout (on PC, Laverne actively fights and suppresses Ordeal enemies faster) */
+const ORDEAL_AUTO_SUPPRESS_MS = 30000
+/** Brief emerald "ORDEAL SUPPRESSED" banner flash duration while fading back to Neutral 01 */
+const ORDEAL_SUPPRESSED_TOAST_MS = 2600
+
+function readStoredBoolean(key: string, fallback: boolean): boolean {
+  if (typeof window === 'undefined') return fallback
+  try {
+    const raw = window.localStorage.getItem(key)
+    if (raw === 'true') return true
+    if (raw === 'false') return false
+    return fallback
+  } catch {
+    return fallback
+  }
+}
+
+function hasSeenWelcomeThisSession(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    return window.sessionStorage.getItem(STORAGE_KEYS.welcomeSeen) === 'true'
+  } catch {
+    return false
+  }
+}
+
+function markWelcomeSeenThisSession(): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.sessionStorage.setItem(STORAGE_KEYS.welcomeSeen, 'true')
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function FacilityProvider({ children }: { children: ReactNode }) {
+  const deviceState = useDeviceState()
+
+  const [portfolioData, setPortfolioData] = useState<PortfolioDataset>(PORTFOLIO_DATA)
+  const portfolioDataRef = useRef<PortfolioDataset>(PORTFOLIO_DATA)
+
+  const [phase, setPhase] = useState<FacilityPhase>('loading')
+  const [soundMuted, setSoundMuted] = useState<boolean>(() =>
+    readStoredBoolean(STORAGE_KEYS.soundMuted, false),
+  )
+  const [instantView, setInstantView] = useState<boolean>(() => {
+    const stored = readStoredBoolean(STORAGE_KEYS.instantView, false)
+    if (stored) return true
+    if (typeof window !== 'undefined') {
+      return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+    }
+    return false
+  })
+
+  const [unlockedTiers, setUnlockedTiers] = useState<Record<string, boolean>>({})
+  const [activeWorkEvent, setActiveWorkEvent] = useState<ActiveWorkEvent | null>(null)
+  const [activeOrdeal, setActiveOrdeal] = useState<ActiveOrdeal | null>(null)
+  const [activeDialogue, setActiveDialogue] = useState<ActiveDialogue | null>(null)
+  const [hasAutoOrdealFired, setHasAutoOrdealFired] = useState<boolean>(false)
+
+  const bannerTimerRef = useRef<number | null>(null)
+  const suppressTimerRef = useRef<number | null>(null)
+  const clearSuppressedTimerRef = useRef<number | null>(null)
+  const hasAutoOrdealFiredRef = useRef<boolean>(false)
+  const activeOrdealRef = useRef<ActiveOrdeal | null>(null)
+  const lastOrdealTypeRef = useRef<DawnOrdealType | null>(null)
+  const soundMutedRef = useRef<boolean>(soundMuted)
+  const instantViewRef = useRef<boolean>(instantView)
+
+  const refreshPortfolioData = useCallback(async () => {
+    const live = await fetchLivePortfolioDataset()
+    portfolioDataRef.current = live
+    setPortfolioData(live)
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    void fetchLivePortfolioDataset().then((live) => {
+      if (!active) return
+      portfolioDataRef.current = live
+      setPortfolioData(live)
+    })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const clearOrdealTimers = useCallback(() => {
+    if (bannerTimerRef.current !== null) {
+      window.clearTimeout(bannerTimerRef.current)
+      bannerTimerRef.current = null
+    }
+    if (suppressTimerRef.current !== null) {
+      window.clearTimeout(suppressTimerRef.current)
+      suppressTimerRef.current = null
+    }
+    if (clearSuppressedTimerRef.current !== null) {
+      window.clearTimeout(clearSuppressedTimerRef.current)
+      clearSuppressedTimerRef.current = null
+    }
+  }, [])
+
+  useEffect(() => {
+    instantViewRef.current = instantView
+    document.documentElement.dataset.instantView = instantView ? 'true' : 'false'
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.instantView, String(instantView))
+    } catch {
+      // ignore storage errors
+    }
+  }, [instantView])
+
+  useEffect(() => {
+    soundMutedRef.current = soundMuted
+    soundEngine.setMuted(soundMuted)
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.soundMuted, String(soundMuted))
+    } catch {
+      // ignore storage errors
+    }
+  }, [soundMuted])
+
+  useEffect(() => {
+    return () => {
+      clearOrdealTimers()
+      soundEngine.stopAllMusic()
+    }
+  }, [clearOrdealTimers])
+
+  const playSfx = useCallback((kind: SfxKind, step = 0) => {
+    if (soundMutedRef.current) return
+    switch (kind) {
+      case 'click':
+        soundEngine.playClick()
+        break
+      case 'toggleOn':
+        soundEngine.playToggle(true)
+        break
+      case 'toggleOff':
+        soundEngine.playToggle(false)
+        break
+      case 'bootReady':
+        soundEngine.playBootReady()
+        break
+      case 'startDay':
+        soundEngine.playStartDay()
+        break
+      case 'peBoxTick':
+        soundEngine.playPeBoxTick(step)
+        break
+      case 'neBoxTick':
+        soundEngine.playNeBoxTick()
+        break
+      case 'workGood':
+        soundEngine.playWorkResult('GOOD')
+        break
+      case 'workNormal':
+        soundEngine.playWorkResult('NORMAL')
+        break
+      case 'workBad':
+        soundEngine.playWorkResult('BAD')
+        break
+      case 'ordealAlert':
+        soundEngine.playOrdealAlert()
+        break
+      case 'copySuccess':
+        soundEngine.playCopySuccess()
+        break
+      case 'textBlip':
+        soundEngine.playTextBlip()
+        break
+      case 'slash':
+        soundEngine.playSlash()
+        break
+      case 'bounce':
+        soundEngine.playBounce()
+        break
+      case 'crossbowShot':
+        soundEngine.playCrossbowShot()
+        break
+      case 'ordealWarp':
+        soundEngine.playOrdealWarp()
+        break
+    }
+  }, [])
+
+  const toggleSoundMuted = useCallback(() => {
+    setSoundMuted((prev) => {
+      const next = !prev
+      soundMutedRef.current = next
+      soundEngine.setMuted(next)
+      if (!next) {
+        soundEngine.playToggle(true)
+      }
+      return next
+    })
+  }, [])
+
+  const toggleInstantView = useCallback(() => {
+    setInstantView((prev) => {
+      const next = !prev
+      instantViewRef.current = next
+      if (!soundMutedRef.current) {
+        soundEngine.playToggle(next)
+      }
+      return next
+    })
+  }, [])
+
+  const startDay = useCallback(() => {
+    if (!soundMutedRef.current) {
+      soundEngine.playStartDay()
+    }
+    soundEngine.startDayMusic(soundMutedRef.current)
+    setPhase('hub')
+
+    // Auto-play Angela's 3-line Welcome Briefing once per session (skipped if Instant View is ON)
+    if (!instantViewRef.current && !hasSeenWelcomeThisSession()) {
+      markWelcomeSeenThisSession()
+      setActiveDialogue({
+        id: `welcome-${Date.now()}`,
+        dayLabel: 'DAY 01',
+        lines: getWelcomeBriefingLines(
+          portfolioDataRef.current.profile.status,
+          portfolioDataRef.current.angelaWelcome,
+        ),
+      })
+    }
+  }, [])
+
+  const rebootFacility = useCallback(() => {
+    if (!soundMutedRef.current) {
+      soundEngine.playClick()
+    }
+    clearOrdealTimers()
+    soundEngine.stopAllMusic()
+    activeOrdealRef.current = null
+    setActiveOrdeal(null)
+    setActiveWorkEvent(null)
+    setActiveDialogue(null)
+    setPhase('loading')
+  }, [clearOrdealTimers])
+
+  const unlockTier = useCallback((tierId: string) => {
+    setUnlockedTiers((prev) => {
+      if (prev[tierId]) return prev
+      return { ...prev, [tierId]: true }
+    })
+  }, [])
+
+  const startWorkEvent = useCallback((event: Omit<ActiveWorkEvent, 'startedAt'>) => {
+    setActiveWorkEvent({
+      ...event,
+      startedAt: Date.now(),
+    })
+  }, [])
+
+  const clearWorkEvent = useCallback(() => {
+    setActiveWorkEvent(null)
+  }, [])
+
+  const openAngelaBriefing = useCallback(() => {
+    if (!soundMutedRef.current) {
+      soundEngine.playClick()
+    }
+    setActiveDialogue({
+      id: `briefing-${Date.now()}`,
+      dayLabel: 'DAY 01',
+      lines: getAngelaBriefingLines(portfolioDataRef.current.profile.status),
+    })
+  }, [])
+
+  const closeDialogue = useCallback(() => {
+    setActiveDialogue(null)
+  }, [])
+
+  const dismissOrdealBanner = useCallback(() => {
+    if (bannerTimerRef.current !== null) {
+      window.clearTimeout(bannerTimerRef.current)
+      bannerTimerRef.current = null
+    }
+    setActiveOrdeal((prev) => {
+      const next = prev ? { ...prev, bannerVisible: false } : null
+      activeOrdealRef.current = next
+      return next
+    })
+  }, [])
+
+  const suppressOrdeal = useCallback(() => {
+    if (!activeOrdealRef.current || activeOrdealRef.current.status === 'suppressed') {
+      return
+    }
+    clearOrdealTimers()
+    if (!soundMutedRef.current) {
+      soundEngine.playWorkResult('GOOD')
+    }
+    soundEngine.exitOrdealMusic(soundMutedRef.current)
+
+    setActiveOrdeal((prev) => {
+      const next: ActiveOrdeal | null = prev
+        ? {
+            ...prev,
+            status: 'suppressed',
+            bannerVisible: false,
+          }
+        : null
+      activeOrdealRef.current = next
+      return next
+    })
+
+    clearSuppressedTimerRef.current = window.setTimeout(() => {
+      activeOrdealRef.current = null
+      setActiveOrdeal(null)
+      clearSuppressedTimerRef.current = null
+    }, ORDEAL_SUPPRESSED_TOAST_MS)
+  }, [clearOrdealTimers])
+
+  const triggerOrdeal = useCallback(
+    (source: 'auto' | 'manual' = 'manual') => {
+      // STRICT LOCK: Never allow overlapping Ordeals while one is active or finishing suppression
+      if (activeOrdealRef.current !== null) {
+        return
+      }
+
+      if (source === 'auto') {
+        if (instantView || hasAutoOrdealFiredRef.current) return
+        hasAutoOrdealFiredRef.current = true
+        setHasAutoOrdealFired(true)
+      }
+
+      clearOrdealTimers()
+
+      if (!soundMutedRef.current) {
+        soundEngine.playOrdealAlert()
+      }
+      soundEngine.enterOrdealMusic(soundMutedRef.current)
+
+      // Randomly select 1 of the 4 Dawn Ordeals (avoid repeating the immediately previous one)
+      const candidates = DAWN_ORDEAL_TYPES.filter((t) => t !== lastOrdealTypeRef.current)
+      const chosenType = candidates[Math.floor(Math.random() * candidates.length)] ?? 'crimson'
+      lastOrdealTypeRef.current = chosenType
+      const cfg = DAWN_ORDEALS[chosenType]
+
+      const now = Date.now()
+      const nextOrdeal: ActiveOrdeal = {
+        id: `ordeal-${chosenType}-${now}`,
+        ordealType: chosenType,
+        title: cfg.bannerTitle,
+        subtitle: cfg.bannerSubtitle,
+        quote: cfg.quote,
+        primaryColor: cfg.primaryColor,
+        secondaryColor: cfg.secondaryColor,
+        bgTint: cfg.bgTint,
+        source,
+        status: 'active',
+        bannerVisible: true,
+        triggeredAt: now,
+      }
+
+      activeOrdealRef.current = nextOrdeal
+      setActiveOrdeal(nextOrdeal)
+
+      bannerTimerRef.current = window.setTimeout(() => {
+        setActiveOrdeal((prev) => {
+          const updated = prev ? { ...prev, bannerVisible: false } : null
+          activeOrdealRef.current = updated
+          return updated
+        })
+        bannerTimerRef.current = null
+      }, ORDEAL_BANNER_MS)
+
+      suppressTimerRef.current = window.setTimeout(() => {
+        suppressOrdeal()
+      }, ORDEAL_AUTO_SUPPRESS_MS)
+    },
+    [clearOrdealTimers, instantView, suppressOrdeal],
+  )
+
+  const value = useMemo<FacilityContextValue>(
+    () => ({
+      ...deviceState,
+      phase,
+      soundMuted,
+      instantView,
+      portfolioData,
+      unlockedTiers,
+      activeWorkEvent,
+      activeOrdeal,
+      activeDialogue,
+      hasAutoOrdealFired,
+      toggleSoundMuted,
+      toggleInstantView,
+      startDay,
+      rebootFacility,
+      unlockTier,
+      startWorkEvent,
+      clearWorkEvent,
+      triggerOrdeal,
+      suppressOrdeal,
+      dismissOrdealBanner,
+      openAngelaBriefing,
+      closeDialogue,
+      playSfx,
+      refreshPortfolioData,
+    }),
+    [
+      deviceState,
+      phase,
+      soundMuted,
+      instantView,
+      portfolioData,
+      unlockedTiers,
+      activeWorkEvent,
+      activeOrdeal,
+      activeDialogue,
+      hasAutoOrdealFired,
+      toggleSoundMuted,
+      toggleInstantView,
+      startDay,
+      rebootFacility,
+      unlockTier,
+      startWorkEvent,
+      clearWorkEvent,
+      triggerOrdeal,
+      suppressOrdeal,
+      dismissOrdealBanner,
+      openAngelaBriefing,
+      closeDialogue,
+      playSfx,
+      refreshPortfolioData,
+    ],
+  )
+
+  return <FacilityContext.Provider value={value}>{children}</FacilityContext.Provider>
+}
