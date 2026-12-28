@@ -50,20 +50,21 @@ export function LoadingScreen() {
           aria-hidden="true"
           className={`pointer-events-none absolute inset-0 ${animClass('animate-title-branch')}`}
         >
-          {/* Real cropped teal sky wedge + upright Project Moon City skyline */}
+          {/* Real cropped teal sky wedge from TitleRenew-resources.assets-1013.png */}
           <img
             src={assetUrl(LOBCORP_ASSETS.title.sky)}
             alt=""
             draggable={false}
-            className="absolute top-0 right-0 z-10 h-[52%] w-[44%] object-fill"
+            className="absolute top-0 right-0 z-10 h-[52%] w-[40.5%] object-fill"
           />
 
-          {/* Real cropped pale-yellow crescent moon perched in upper-right teal sky */}
+          {/* Real cropped Project Moon City skyline (UI_2-resources.assets-1140.png) */}
           <img
-            src={assetUrl(LOBCORP_ASSETS.title.moon)}
+            id="title-city-skyline"
+            src={assetUrl(LOBCORP_ASSETS.title.city)}
             alt=""
             draggable={false}
-            className="absolute top-[2.5%] right-[1.4%] z-20 h-[6.2%] w-auto object-contain"
+            className="absolute top-0 right-0 z-15 h-[52%] w-[40.5%] object-fill"
           />
 
           {/* Real cropped pale-yellow jagged root + lower-left menu wedge (16:9 full-bleed) */}
@@ -71,7 +72,15 @@ export function LoadingScreen() {
             src={assetUrl(LOBCORP_ASSETS.title.branch)}
             alt=""
             draggable={false}
-            className="absolute inset-0 z-15 h-full w-full object-fill"
+            className="absolute inset-0 z-20 h-full w-full object-fill"
+          />
+
+          {/* Real cropped pale-yellow crescent moon perched in upper-right teal sky */}
+          <img
+            src={assetUrl(LOBCORP_ASSETS.title.moon)}
+            alt=""
+            draggable={false}
+            className="absolute top-[2.2%] right-[1.3%] z-25 h-[6.8%] w-auto object-contain"
           />
         </div>
 
@@ -84,25 +93,27 @@ export function LoadingScreen() {
 
         {/* ===================================================================
             ANGLED REAL BRAIN-L LOGO + AKI SATO / FACE THE FEAR, BUILD THE FUTURE
-            Tilted +6.8deg downward along the black/yellow diagonal border!
+            Scaled ~1.7x larger, spanning nearly half the screen width & sitting
+            tightly flush above the slanted yellow wedge (exact OG 8.1deg slope)!
            =================================================================== */}
         <div
-          className={`absolute top-[37%] left-[2.6%] z-30 origin-left sm:top-[38%] sm:left-[3%] ${
-            instantView ? 'rotate-[6.8deg]' : 'animate-title-logo'
+          id="title-logo-lockup"
+          className={`absolute bottom-[42.8%] left-[2.2%] z-30 origin-bottom-left ${
+            instantView ? 'rotate-[8.1deg]' : 'animate-title-logo'
           }`}
         >
-          <div className="flex items-end gap-2.5 sm:gap-4">
+          <div className="flex items-end gap-3 sm:gap-5">
             <img
               src={assetUrl(LOBCORP_ASSETS.title.logo)}
               alt="Lobotomy Corporation Emblem"
               draggable={false}
-              className="h-14 w-auto shrink-0 object-contain sm:h-24 md:h-28"
+              className="h-[clamp(68px,11.4vw,176px)] w-auto shrink-0 object-contain"
             />
-            <div className="pb-0.5 leading-none">
-              <h1 className="font-display text-3xl leading-[0.88] font-bold tracking-[0.05em] text-[#FAF8A0] uppercase sm:text-5xl md:text-6xl lg:text-7xl">
+            <div className="pb-[0.35vw] leading-none">
+              <h1 className="font-display text-[clamp(42px,6.8vw,108px)] leading-[0.84] font-bold tracking-[0.04em] whitespace-nowrap text-[#FAF8A0] uppercase">
                 {artistName}
               </h1>
-              <div className="mt-1 font-display text-xs font-bold tracking-[0.16em] text-[#E62735] uppercase sm:text-base md:text-lg lg:text-xl">
+              <div className="mt-[0.45vw] font-display text-[clamp(13px,2.15vw,34px)] leading-none font-bold tracking-[0.12em] whitespace-nowrap text-[#E62735] uppercase">
                 FACE THE FEAR, BUILD THE FUTURE
               </div>
             </div>
@@ -115,7 +126,7 @@ export function LoadingScreen() {
            =================================================================== */}
         <nav
           aria-label="Title Screen Menu"
-          className={`absolute bottom-[8%] left-[7%] z-30 flex flex-col items-center gap-1.5 sm:bottom-[10%] sm:left-[10%] md:left-[12%] md:gap-2.5 ${animClass('animate-title-menu')}`}
+          className={`absolute bottom-[7%] left-[8%] z-30 flex flex-col items-center gap-2 sm:bottom-[9%] sm:left-[12%] md:left-[14.5%] md:gap-3 ${animClass('animate-title-menu')}`}
         >
           <button
             id="start-day-button"

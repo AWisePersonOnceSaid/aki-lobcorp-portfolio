@@ -1372,8 +1372,8 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
 
   const rightArmZIndex = snap.state === 'DANCE' ? 22 : upperArmRPart.zIndex
 
-  // Subtle rhythmic body squash-and-stretch (scaleY 0.96 -> 1.03) synced to 128 BPM half-beats
-  const danceOmega = (snap.timeSec / 0.9375) * Math.PI * 2
+  // Subtle rhythmic body squash-and-stretch (scaleY 0.965 -> 1.03) synced to 0.78s (~154 BPM) dance cycle
+  const danceOmega = (snap.timeSec / 0.78) * Math.PI * 2
   const danceBodyScaleY =
     snap.state === 'DANCE' ? 0.965 + Math.abs(Math.sin(danceOmega)) * 0.065 : 1
   const danceBodyScaleX = snap.state === 'DANCE' ? 1 / Math.sqrt(danceBodyScaleY) : 1

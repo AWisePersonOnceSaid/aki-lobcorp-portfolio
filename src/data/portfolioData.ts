@@ -731,6 +731,7 @@ export const LOBCORP_ASSETS = {
   title: {
     branch: '/assets/lobcorp/title/title-branch.png',
     sky: '/assets/lobcorp/title/title-sky.png',
+    city: '/assets/lobcorp/title/title-city.png',
     moon: '/assets/lobcorp/title/title-moon.png',
     logo: '/assets/lobcorp/title/title-logo.png',
     story: '/assets/lobcorp/title/title-story.png',

@@ -57,68 +57,71 @@ function lerpPose(a: RigPoseMap, b: RigPoseMap, t: number): RigPoseMap {
   return out
 }
 
-const DANCE_CYCLE_SEC = 0.9375 // ~128 BPM (~0.46875s per half-beat Pose 1 <-> Pose 2)
+const DANCE_CYCLE_SEC = 0.78 // ~154 BPM (~0.39s per half-beat — snappy BongBong GIF speed!)
 
 /**
- * Exact BongBong Dance POSE 1 (Cheek-Fist Ref — rendered with facing='right' / scaleX(-1)):
+ * Exact BongBong Dance POSE 1 (Right Lean / Cheek-Fist — rendered with facing='right' / scaleX(-1)):
  * Under scaleX(-1):
  *   - 17_upper_arm_r -> 19_lower_arm_r -> 18_hand_r = ARMBAND ARM (Viewer's LEFT)
  *   - 03_upper_arm_l -> 05_lower_arm_l -> 04_hand_l = NO-BAND ARM (Viewer's RIGHT)
  *   - 07_upper_leg_r -> 09_lower_leg_r = VIEWER'S-LEFT LEG
  *   - 06_upper_leg_l -> 08_lower_leg_l = VIEWER'S-RIGHT LEG
- *   - Raw rot < 0 visually rotates CLOCKWISE (to Viewer's RIGHT); raw rot > 0 rotates CCW (Viewer's LEFT).
+ *   - Torso pivots at TOP neck (pivotY=254): raw rot > 0 swings hips to Viewer's RIGHT!
+ *   - Head compensates local rot so Head & Torso BOTH lean RIGHT cleanly.
  */
 const BONGBONG_POSE_1: RigPoseMap = {
-  torso: { pivotX: 259, pivotY: 254, tx: -6, ty: -4, rot: -10 }, // visually +10° CW (viewer's right), cloak collar-locked
+  torso: { pivotX: 259, pivotY: 254, tx: -8, ty: -4, rot: 12 }, // hips lean RIGHT matching BongBong green Right arrow
   weapon: { tx: 0, ty: 0, rot: 0 },
   cloak_l: { tx: 0, ty: 0, rot: 0 },
   cloak_r: { tx: 0, ty: 0, rot: 0 },
-  head: { tx: -1, ty: -1, rot: -14, scaleX: 1.03, scaleY: 0.96 }, // visually +14° CW (viewer's right)
-  back_hair: { rot: -8 },
+  head: { tx: 0, ty: 0, rot: -25, scaleX: 1.03, scaleY: 0.96 }, // net -13° raw = +13° CW tilt to Viewer's RIGHT
+  back_hair: { rot: -6 },
   front_hair: { rot: 0 },
-  // ARMBAND ARM (17 -> 19 -> 18, viewer's LEFT): upper UP ~95°, forearm/hand bent sharply inward over left cheek!
-  upper_arm_r: { rot: -95 },
-  lower_arm_r: { rot: -68 },
-  hand_r: { rot: -22 },
-  // NO-BAND ARM (03 -> 05 -> 04, viewer's RIGHT): upper rotates DOWN, lower rotates DOWN even more
-  upper_arm_l: { rot: 16 },
-  lower_arm_l: { rot: 22 },
-  hand_l: { rot: 8 },
-  // VIEWER'S-LEFT LEG (07 top hip pivot, 09 bottom ankle pivot): upper rotates right toward right leg; lower rotates right a lot more + shifts UP
-  upper_leg_r: { pivotX: 280, pivotY: 400, rot: 14 },
-  lower_leg_r: { pivotX: 292, pivotY: 502, tx: -8, ty: -12, rot: -34 },
-  // VIEWER'S-RIGHT LEG (06 top hip pivot, 08 bottom ankle pivot): upper & lower rotate right
-  upper_leg_l: { pivotX: 228, pivotY: 404, rot: -15 },
-  lower_leg_l: { pivotX: 234, pivotY: 502, tx: 0, ty: 0, rot: -12 },
+  // ARMBAND ARM (17 -> 19 -> 18, Viewer's LEFT): 100% connected elbow, fist physically overlapping left cheek above hair!
+  upper_arm_r: { tx: 8, ty: -8, rot: -110 },
+  lower_arm_r: { pivotX: 303, pivotY: 332, tx: -6, ty: -14, rot: -104 },
+  hand_r: { rot: -14 },
+  // NO-BAND ARM (03 -> 05 -> 04, Viewer's RIGHT): extends cleanly down-right away from torso
+  upper_arm_l: { tx: -4, ty: 0, rot: 22 },
+  lower_arm_l: { rot: 6 },
+  hand_l: { rot: 4 },
+  // VIEWER'S-RIGHT LEG (06 -> 08): stands straight down vertically (cancels torso +12°)
+  upper_leg_l: { pivotX: 228, pivotY: 404, rot: -12 },
+  lower_leg_l: { pivotX: 231, pivotY: 437, rot: 0 },
+  // VIEWER'S-LEFT LEG (07 -> 09): thigh angled slightly right/down, shin kicks cleanly outward to bottom-left (zero crossing!)
+  upper_leg_r: { pivotX: 280, pivotY: 400, rot: -4 },
+  lower_leg_r: { pivotX: 286, pivotY: 435, rot: -54 },
 }
 
 /**
- * Exact BongBong Dance POSE 2 (Wide-Arm Ref — rendered with facing='right' / scaleX(-1)):
- * - Torso (-10°) & Head (-14°) rotate counter-clockwise to viewer's left.
- * - ARMBAND ARM rotates DOWN/outward to viewer's left; NO-BAND ARM rotates UP/outward to viewer's right (curled upward).
+ * Exact BongBong Dance POSE 2 (Left Lean / Wide-Arm — rendered with facing='right' / scaleX(-1)):
+ * - Head & Torso lean LEFT (matching BongBong green Left arrow).
+ * - ARMBAND ARM extends STRAIGHT out down-left (zero elbow bend).
+ * - NO-BAND ARM pushes clearly outward-right away from torso with forearm angled up-right.
+ * - Legs spread into BongBong's wide A-frame stance with both shins planted straight vertically.
  */
 const BONGBONG_POSE_2: RigPoseMap = {
-  torso: { pivotX: 259, pivotY: 254, tx: 6, ty: -4, rot: 10 }, // visually -10° CCW (viewer's left)
+  torso: { pivotX: 259, pivotY: 254, tx: 8, ty: -4, rot: -12 }, // hips lean LEFT matching BongBong green Left arrow
   weapon: { tx: 0, ty: 0, rot: 0 },
   cloak_l: { tx: 0, ty: 0, rot: 0 },
   cloak_r: { tx: 0, ty: 0, rot: 0 },
-  head: { tx: 1, ty: -1, rot: 14, scaleX: 0.96, scaleY: 1.04 }, // visually -14° CCW (viewer's left)
-  back_hair: { rot: 8 },
+  head: { tx: 0, ty: 0, rot: 25, scaleX: 0.96, scaleY: 1.04 }, // net +13° raw = -13° CCW tilt to Viewer's LEFT
+  back_hair: { rot: 6 },
   front_hair: { rot: 0 },
-  // ARMBAND ARM (17 -> 19 -> 18, viewer's LEFT): rotates DOWN/outward to viewer's left; lower_arm_r DOWN as well
-  upper_arm_r: { rot: -32 },
-  lower_arm_r: { rot: -18 },
-  hand_r: { rot: -8 },
-  // NO-BAND ARM (03 -> 05 -> 04, viewer's RIGHT): rotates UP/outward to viewer's right; lower_arm_l curled UP even more!
-  upper_arm_l: { rot: 72 },
-  lower_arm_l: { rot: 48 },
-  hand_l: { rot: 18 },
-  // VIEWER'S-LEFT LEG (07 top hip pivot, 09 bottom ankle pivot): upper rotates left, lower rotates left a lot more
-  upper_leg_r: { pivotX: 280, pivotY: 400, rot: -16 },
-  lower_leg_r: { pivotX: 292, pivotY: 502, tx: 4, ty: -4, rot: 20 },
-  // VIEWER'S-RIGHT LEG (06 top hip pivot, 08 bottom ankle pivot): upper rotates right a bit more, lower rotates left
-  upper_leg_l: { pivotX: 228, pivotY: 404, rot: -18 },
-  lower_leg_l: { pivotX: 234, pivotY: 502, tx: 0, ty: 0, rot: 14 },
+  // ARMBAND ARM (17 -> 19 -> 18, Viewer's LEFT): straight arm down-left (straight elbow!)
+  upper_arm_r: { tx: 0, ty: 0, rot: -30 },
+  lower_arm_r: { pivotX: 303, pivotY: 332, tx: 0, ty: 0, rot: 2 },
+  hand_r: { rot: 0 },
+  // NO-BAND ARM (03 -> 05 -> 04, Viewer's RIGHT): pushed further outward right away from torso, forearm up-right!
+  upper_arm_l: { tx: -14, ty: 2, rot: 38 },
+  lower_arm_l: { rot: 72 },
+  hand_l: { rot: 12 },
+  // VIEWER'S-LEFT LEG (07 -> 09): wide A-frame thigh out-left, shin planted straight down vertically
+  upper_leg_r: { pivotX: 280, pivotY: 400, rot: -24 },
+  lower_leg_r: { pivotX: 286, pivotY: 435, rot: 36 },
+  // VIEWER'S-RIGHT LEG (06 -> 08): wide A-frame thigh out-right, shin planted straight down vertically
+  upper_leg_l: { pivotX: 228, pivotY: 404, rot: 46 },
+  lower_leg_l: { pivotX: 231, pivotY: 437, rot: -34 },
 }
 
 /**

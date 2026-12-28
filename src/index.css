@@ -582,11 +582,11 @@
 @keyframes title-logo-slide {
   0% {
     opacity: 0;
-    transform: translate3d(-44px, 0, 0) rotate(6.8deg);
+    transform: translate3d(-44px, 0, 0) rotate(8.1deg);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) rotate(6.8deg);
+    transform: translate3d(0, 0, 0) rotate(8.1deg);
   }
 }
 
