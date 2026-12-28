@@ -1357,21 +1357,28 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
     (p) => !TORSO_NESTED_IDS.has(p.id) && !ARM_NESTED_IDS.has(p.id),
   )
 
-  // Dynamically raise Left Arm in front of head (zIndex 21 > front_hair 20)
-  // whenever it swings up during Dance OR rests near her chin during Thinking Pose!
-  const leftArmRaisedInDance = snap.state === 'DANCE' && (pose.upper_arm_l?.rot ?? 0) > 48
-  const leftArmInFrontOfHead =
-    leftArmRaisedInDance || (snap.state === 'TALK' && snap.talkVariant === 1)
-  const leftArmZIndex = leftArmInFrontOfHead
-    ? 21
-    : snap.state === 'WORK'
-      ? 14
-      : upperArmLPart.zIndex
+  // During BongBong DANCE:
+  // - ARMBAND ARM (`17_upper_arm_r` -> `19_lower_arm_r` -> `18_hand_r`, Viewer's LEFT under scaleX(-1))
+  //   renders strictly ABOVE `13_head.png` (z13) and `20_front_hair.png` (z20) at zIndex 22
+  //   so her cheek-fist overlaps the left side of her face cleanly!
+  // - NO-BAND ARM (`03_upper_arm_l`) stays behind torso/head during DANCE (zIndex 3) and
+  //   only lifts to zIndex 21 during Talk 1 (Thinking Pose).
+  const leftArmZIndex =
+    snap.state === 'TALK' && snap.talkVariant === 1
+      ? 21
+      : snap.state === 'WORK'
+        ? 14
+        : upperArmLPart.zIndex
 
-  // During BongBong Dance Pose B (torso rotates right, Right arm rotates down),
-  // render Right Arm strictly ABOVE 20_front_hair.png (zIndex 22 > 20)!
-  const rightArmAboveFrontHair = snap.state === 'DANCE' && (pose.torso?.rot ?? 0) >= 0
-  const rightArmZIndex = rightArmAboveFrontHair ? 22 : upperArmRPart.zIndex
+  const rightArmZIndex = snap.state === 'DANCE' ? 22 : upperArmRPart.zIndex
+
+  // Subtle rhythmic body squash-and-stretch (scaleY 0.96 -> 1.03) synced to 128 BPM half-beats
+  const danceOmega = (snap.timeSec / 0.9375) * Math.PI * 2
+  const danceBodyScaleY =
+    snap.state === 'DANCE' ? 0.965 + Math.abs(Math.sin(danceOmega)) * 0.065 : 1
+  const danceBodyScaleX = snap.state === 'DANCE' ? 1 / Math.sqrt(danceBodyScaleY) : 1
+  // Keep ARMBAND ARM (`17_upper_arm_r`) consistently on Viewer's LEFT side during DANCE!
+  const effectiveFacing = snap.state === 'DANCE' ? 'right' : snap.facing
 
   return (
     <div
@@ -1570,7 +1577,7 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
       <div
         id="laverne-page-doll"
         data-state={snap.state}
-        data-facing={snap.facing}
+        data-facing={effectiveFacing}
         data-lite-mode={liteMode ? 'true' : 'false'}
         data-dev-admin={isDevOrAdmin ? 'true' : 'false'}
         data-eye-variant={snap.eye}
@@ -1642,13 +1649,13 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
         <div
           className="relative h-full w-full origin-bottom"
           style={{
-            transform: `scaleX(${(snap.facing === 'right' ? -1 : 1) * snap.scaleX}) scaleY(${snap.scaleY})`,
+            transform: `scaleX(${(effectiveFacing === 'right' ? -1 : 1) * snap.scaleX * danceBodyScaleX}) scaleY(${snap.scaleY * danceBodyScaleY})`,
           }}
         >
           {/* ==============================================================
               STRICTLY NESTED DOM ARM L HIERARCHY:
               Torso -> Upper Arm L -> Lower Arm L -> Hand L (+ Work Note)
-              Dynamically lifts above Head (zIndex 21) during Dance upswing & Thinking Pose!
+              Lifts above Head (zIndex 21) during Talk 1 Thinking Pose; stays behind torso in DANCE.
              ============================================================== */}
           <div
             data-arm-group="left"
