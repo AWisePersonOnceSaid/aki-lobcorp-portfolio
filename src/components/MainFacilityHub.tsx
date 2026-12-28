@@ -22,8 +22,15 @@ const DEPARTMENT_ORDER: DepartmentId[] = ['control', 'information', 'security', 
  * and strictly PC-only interactive Agent Laverne page doll + roaming Ordeals.
  */
 export function MainFacilityHub() {
-  const { deviceMode, supportsLaverne, instantView, triggerOrdeal, activeDialogue, closeDialogue } =
-    useFacility()
+  const {
+    deviceMode,
+    supportsLaverne,
+    showSprite,
+    instantView,
+    triggerOrdeal,
+    activeDialogue,
+    closeDialogue,
+  } = useFacility()
 
   const [activeDepartment, setActiveDepartment] = useState<DepartmentId>('control')
   const [selectedTier, setSelectedTier] = useState<CommissionTier | null>(null)
@@ -156,7 +163,7 @@ export function MainFacilityHub() {
       )}
 
       {/* Desktop (Full) & Tablet >=768px Landscape (Lite Touch Mode) Laverne Rig & Ordeals */}
-      {supportsLaverne && <LaverneStage liteMode={deviceMode === 'tablet'} />}
+      {supportsLaverne && showSprite && <LaverneStage liteMode={deviceMode === 'tablet'} />}
 
       {/* DAWN OF CRIMSON Ordeal Cutscene & Suppression Strip */}
       <OrdealBanner />

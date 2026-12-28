@@ -65,6 +65,7 @@ export interface FacilityContextValue extends DeviceState {
   phase: FacilityPhase
   soundMuted: boolean
   instantView: boolean
+  showSprite: boolean
   portfolioData: PortfolioDataset
   unlockedTiers: Record<string, boolean>
   activeWorkEvent: ActiveWorkEvent | null
@@ -73,6 +74,7 @@ export interface FacilityContextValue extends DeviceState {
   hasAutoOrdealFired: boolean
   toggleSoundMuted: () => void
   toggleInstantView: () => void
+  toggleShowSprite: () => void
   startDay: () => void
   rebootFacility: () => void
   unlockTier: (tierId: string) => void

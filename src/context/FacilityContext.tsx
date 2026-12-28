@@ -32,6 +32,7 @@ import {
 const STORAGE_KEYS = {
   soundMuted: 'aki-lobcorp-sound-muted',
   instantView: 'aki-lobcorp-instant-view',
+  showSprite: 'aki-lobcorp-show-sprite',
   welcomeSeen: 'aki-lobcorp-welcome-seen',
 } as const
 
@@ -90,6 +91,9 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
     }
     return false
   })
+  const [showSprite, setShowSprite] = useState<boolean>(() =>
+    readStoredBoolean(STORAGE_KEYS.showSprite, true),
+  )
 
   const [unlockedTiers, setUnlockedTiers] = useState<Record<string, boolean>>({})
   const [activeWorkEvent, setActiveWorkEvent] = useState<ActiveWorkEvent | null>(null)
@@ -241,6 +245,21 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       instantViewRef.current = next
       if (!soundMutedRef.current) {
         soundEngine.playToggle(next)
+      }
+      return next
+    })
+  }, [])
+
+  const toggleShowSprite = useCallback(() => {
+    setShowSprite((prev) => {
+      const next = !prev
+      if (!soundMutedRef.current) {
+        soundEngine.playToggle(next)
+      }
+      try {
+        window.localStorage.setItem(STORAGE_KEYS.showSprite, String(next))
+      } catch {
+        // ignore storage errors
       }
       return next
     })
@@ -421,6 +440,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       phase,
       soundMuted,
       instantView,
+      showSprite,
       portfolioData,
       unlockedTiers,
       activeWorkEvent,
@@ -429,6 +449,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       hasAutoOrdealFired,
       toggleSoundMuted,
       toggleInstantView,
+      toggleShowSprite,
       startDay,
       rebootFacility,
       unlockTier,
@@ -447,6 +468,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       phase,
       soundMuted,
       instantView,
+      showSprite,
       portfolioData,
       unlockedTiers,
       activeWorkEvent,
@@ -455,6 +477,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       hasAutoOrdealFired,
       toggleSoundMuted,
       toggleInstantView,
+      toggleShowSprite,
       startDay,
       rebootFacility,
       unlockTier,

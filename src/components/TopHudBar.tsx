@@ -1,17 +1,29 @@
-import { AlertOctagon, MessageSquareText, ShieldCheck, Volume2, VolumeX, Zap } from 'lucide-react'
+import {
+  AlertOctagon,
+  Eye,
+  EyeOff,
+  MessageSquareText,
+  ShieldCheck,
+  Volume2,
+  VolumeX,
+  Zap,
+} from 'lucide-react'
 import { useFacility } from '../context/useFacility'
 import { LobCorpEmblem } from './LobCorpEmblem'
 
 /**
  * Global top industrial HUD bar pinned across both Loading Screen and Facility Hub.
- * Hosts ANGELA BRIEFING, TRIGGER/SUPPRESS ORDEAL, Sound Mute, and Instant View.
+ * Hosts ANGELA BRIEFING, TRIGGER/SUPPRESS ORDEAL, Sprite Visibility Toggle, Sound Mute, and Instant View.
  */
 export function TopHudBar() {
   const {
     soundMuted,
     instantView,
+    showSprite,
+    supportsLaverne,
     toggleSoundMuted,
     toggleInstantView,
+    toggleShowSprite,
     phase,
     portfolioData,
     activeOrdeal,
@@ -115,6 +127,36 @@ export function TopHudBar() {
                   <span className="xl:hidden">ORDEAL</span>
                 </>
               )}
+            </button>
+          )}
+
+          {/* Sprite Visibility Toggle (Desktop & Tablet only, where Laverne is enabled) */}
+          {phase === 'hub' && supportsLaverne && (
+            <button
+              id="hud-sprite-toggle"
+              type="button"
+              onClick={toggleShowSprite}
+              aria-pressed={!showSprite}
+              title={
+                showSprite
+                  ? 'Hide Agent Laverne & roaming Ordeal sprites for distraction-free reading'
+                  : 'Show Agent Laverne & roaming Ordeal sprites'
+              }
+              className={`clip-chamfer-sm inline-flex cursor-pointer items-center gap-1.5 border px-2.5 py-1.5 font-mono text-[11px] font-semibold tracking-[0.1em] uppercase transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1EF232] sm:px-3 ${
+                showSprite
+                  ? 'border-[#35C97B]/75 bg-[#35C97B]/12 text-[#35C97B] hover:border-[#1EF232] hover:bg-[#35C97B]/20'
+                  : 'border-[#F4A236]/75 bg-[#241809] text-[#F4A236] hover:border-[#F4F39E] hover:text-[#F4F39E]'
+              }`}
+            >
+              {showSprite ? (
+                <Eye className="h-3.5 w-3.5 shrink-0" />
+              ) : (
+                <EyeOff className="h-3.5 w-3.5 shrink-0" />
+              )}
+              <span className="hidden xl:inline">
+                {showSprite ? 'SPRITE: ON' : 'SPRITE: HIDDEN'}
+              </span>
+              <span className="xl:hidden">{showSprite ? 'SPRITE' : 'HIDDEN'}</span>
             </button>
           )}
 

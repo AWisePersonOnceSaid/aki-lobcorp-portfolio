@@ -1665,10 +1665,9 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
                   transform: localBoneMatrixCss(lowerArmLPart, pose.lower_arm_l, DISPLAY_SCALE),
                 }}
               >
-                {/* Hand L nested strictly inside Lower Arm L (with Work Clipboard behind Hand L) */}
+                {/* Hand L nested strictly inside Lower Arm L */}
                 <div
                   data-bone-node="hand_l"
-                  data-work-prop-bone={snap.state === 'WORK' ? 'hand_l' : undefined}
                   className="pointer-events-none absolute top-0 left-0 h-full w-full"
                   style={{
                     zIndex: 1,
@@ -1676,23 +1675,6 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
                     transform: localBoneMatrixCss(handLPart, pose.hand_l, DISPLAY_SCALE),
                   }}
                 >
-                  {snap.state === 'WORK' && (
-                    <img
-                      id="laverne-work-note-prop"
-                      src={assetUrl(LOBCORP_ASSETS.ui.workNote)}
-                      alt="Employee Work Clipboard"
-                      draggable={false}
-                      className="pointer-events-none absolute object-contain drop-shadow-[0_3px_6px_rgba(0,0,0,0.75)]"
-                      style={{
-                        zIndex: 1,
-                        left: '44px',
-                        top: '104px',
-                        width: '54px',
-                        height: '46px',
-                        transform: 'rotate(-16deg)',
-                      }}
-                    />
-                  )}
                   <img
                     src={assetUrl(`/assets/laverne/${handLPart.filename}`)}
                     alt=""
@@ -1723,6 +1705,33 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
                         : undefined,
                   }}
                 />
+                {/* File Note / Clipboard rendered ABOVE Arm L (zIndex: 5 > upper/lower/hand L), synced with Hand L bone */}
+                {snap.state === 'WORK' && (
+                  <div
+                    data-work-prop-bone="hand_l"
+                    className="pointer-events-none absolute top-0 left-0 h-full w-full"
+                    style={{
+                      zIndex: 5,
+                      transformOrigin: '0 0',
+                      transform: localBoneMatrixCss(handLPart, pose.hand_l, DISPLAY_SCALE),
+                    }}
+                  >
+                    <img
+                      id="laverne-work-note-prop"
+                      src={assetUrl(LOBCORP_ASSETS.ui.workNote)}
+                      alt="Employee Work Clipboard"
+                      draggable={false}
+                      className="pointer-events-none absolute object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.8)]"
+                      style={{
+                        left: '38px',
+                        top: '96px',
+                        width: '56px',
+                        height: '48px',
+                        transform: 'rotate(-16deg)',
+                      }}
+                    />
+                  </div>
+                )}
               </div>
             </div>
           </div>
