@@ -89,8 +89,8 @@ export function AdminDoodlesTab({
               </span>
             </div>
             <p className="font-mono text-[11px] text-[#87865B]">
-              Anonymous drawings sent from the Extraction Team (Binah) 800×500 canvas. Hidden from
-              public visitors.
+              Anonymous drawings sent from the Disciplinary Team (Gebura) 560×380 canvas. Hidden
+              from public visitors.
             </p>
           </div>
         </div>
@@ -113,7 +113,7 @@ export function AdminDoodlesTab({
         </div>
       ) : doodles.length === 0 ? (
         <div className="border border-[#2A2A22] bg-[#0B0B09] py-12 text-center font-mono text-xs text-[#87865B]">
-          No doodles submitted yet. Once visitors draw on your Extraction Team pad, they&apos;ll
+          No doodles submitted yet. Once visitors draw on your Disciplinary Team pad, they&apos;ll
           appear right here!
         </div>
       ) : (
@@ -130,7 +130,7 @@ export function AdminDoodlesTab({
                     src={doodle.image_data}
                     alt={`Anonymous doodle from ${doodle.sender_name || 'Anonymous'}`}
                     loading="lazy"
-                    className="aspect-[800/500] w-full object-contain"
+                    className="aspect-[560/380] w-full object-contain"
                   />
                 </div>
 

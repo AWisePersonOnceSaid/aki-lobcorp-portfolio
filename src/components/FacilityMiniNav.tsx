@@ -28,7 +28,7 @@ const LAYER_GROUPS: {
         layer: 'ASIYAH',
       },
       { id: 'safety', sephirah: 'NETZACH', roleLabel: 'TOS', accent: '#35C97B', layer: 'ASIYAH' },
-      { id: 'training', sephirah: 'HOD', roleLabel: 'Contact', accent: '#E68430', layer: 'ASIYAH' },
+      { id: 'training', sephirah: 'HOD', roleLabel: 'Order', accent: '#E68430', layer: 'ASIYAH' },
     ],
   },
   {
@@ -42,6 +42,20 @@ const LAYER_GROUPS: {
         accent: '#EAB308',
         layer: 'BRIAH',
       },
+      {
+        id: 'welfare',
+        sephirah: 'CHESED',
+        roleLabel: 'Queue',
+        accent: '#3B82F6',
+        layer: 'BRIAH',
+      },
+      {
+        id: 'disciplinary',
+        sephirah: 'GEBURA',
+        roleLabel: 'Doodle',
+        accent: '#E63946',
+        layer: 'BRIAH',
+      },
     ],
   },
   {
@@ -51,14 +65,14 @@ const LAYER_GROUPS: {
       {
         id: 'record',
         sephirah: 'HOKMA',
-        roleLabel: 'Bulletin',
+        roleLabel: 'Comments',
         accent: '#CBD5E1',
         layer: 'ATZILUTH',
       },
       {
         id: 'extraction',
         sephirah: 'BINAH',
-        roleLabel: 'Doodle',
+        roleLabel: 'Socials',
         accent: '#D4AF37',
         layer: 'ATZILUTH',
       },
@@ -73,7 +87,9 @@ interface FacilityMiniNavProps {
 
 /**
  * Sticky 3-Layer Sephirot Tree Navigation Bar pinned directly beneath TopHudBar:
- * Asiyah (Malkuth -> Yesod -> Netzach & Hod) | Briah (Tiphereth) | Atziluth (Hokma -> Binah).
+ * Asiyah (Malkuth -> Yesod -> Netzach & Hod)
+ * | Briah (Tiphereth -> Chesed & Gebura)
+ * | Atziluth (Hokma -> Binah).
  */
 export function FacilityMiniNav({ activeDepartment, onJump }: FacilityMiniNavProps) {
   const { deviceMode, isPC, playSfx } = useFacility()
@@ -99,14 +115,14 @@ export function FacilityMiniNav({ activeDepartment, onJump }: FacilityMiniNavPro
       className="fixed inset-x-0 top-14 z-30 border-b border-[#333328] bg-[#0D0D0B]/95 backdrop-blur-xs"
     >
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-1.5 sm:px-6">
-        <div className="flex flex-1 items-center gap-1.5 overflow-x-auto no-scrollbar">
+        <div className="flex flex-1 items-center gap-1 overflow-x-auto no-scrollbar">
           {LAYER_GROUPS.map((group, gIdx) => (
             <div key={group.layer} className="flex shrink-0 items-center gap-1">
               {gIdx > 0 && (
                 <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-[#3A3A2E]" />
               )}
               <span
-                className="hidden font-mono text-[9px] font-bold tracking-[0.14em] uppercase 2xl:inline"
+                className="hidden font-mono text-[9px] font-bold tracking-[0.12em] uppercase 2xl:inline"
                 style={{ color: group.layerAccent }}
               >
                 {group.layer}
@@ -118,11 +134,12 @@ export function FacilityMiniNav({ activeDepartment, onJump }: FacilityMiniNavPro
                     key={dept.id}
                     id={`nav-dept-${dept.id}`}
                     type="button"
+                    title={`${dept.layer} // ${dept.sephirah} (${dept.roleLabel})`}
                     onClick={() => {
                       playSfx('click')
                       onJump(dept.id)
                     }}
-                    className={`clip-chamfer-sm inline-flex shrink-0 cursor-pointer items-center gap-1 border px-2 py-1 font-mono text-[10px] font-semibold tracking-[0.06em] uppercase transition-colors ${
+                    className={`clip-chamfer-sm inline-flex shrink-0 cursor-pointer items-center gap-1 border px-1.5 py-1 font-mono text-[10px] font-semibold tracking-[0.04em] uppercase transition-colors xl:px-2 ${
                       isActive
                         ? 'text-[#0A0A0A]'
                         : 'border-[#333328] bg-[#141411] text-[#C8C794] hover:border-[#6C6B4E] hover:text-[#F4F39E]'
@@ -142,13 +159,13 @@ export function FacilityMiniNav({ activeDepartment, onJump }: FacilityMiniNavPro
                         backgroundColor: isActive ? '#0A0A0A' : dept.accent,
                       }}
                     />
-                    <span className="hidden lg:inline">{dept.sephirah}</span>
+                    <span className="hidden xl:inline">{dept.sephirah}</span>
                     <span
                       className={
-                        isActive ? 'text-[#0A0A0A]/80 font-bold' : 'text-[#9A9975]'
+                        isActive ? 'font-bold text-[#0A0A0A]/85' : 'text-[#9A9975]'
                       }
                     >
-                      <span className="hidden lg:inline">· </span>
+                      <span className="hidden xl:inline">· </span>
                       {dept.roleLabel}
                     </span>
                   </button>

@@ -1,5 +1,7 @@
 import {
   PORTFOLIO_DATA,
+  type CommissionSlotItem,
+  type CommissionSlotStatus,
   type CommissionStatus,
   type CommissionTier,
   type GalleryCategory,
@@ -21,6 +23,7 @@ export interface SiteSettingsRow {
   bio: string
   commission_status: CommissionStatus
   status_note: string
+  commission_slots: CommissionSlotItem[]
   payment_methods: string[]
   will_draw: string[]
   wont_draw: string[]
@@ -82,6 +85,35 @@ function asStringArray(value: unknown, fallback: string[]): string[] {
   return value
     .map((item) => (typeof item === 'string' ? item : String(item ?? '')))
     .filter((s) => s.trim().length > 0)
+}
+
+function normalizeSlotStatus(raw: unknown): CommissionSlotStatus {
+  if (raw === 'OPEN' || raw === 'SKETCHING' || raw === 'IN PROGRESS' || raw === 'TAKEN') {
+    return raw
+  }
+  return 'OPEN'
+}
+
+function asCommissionSlots(value: unknown, fallback: CommissionSlotItem[]): CommissionSlotItem[] {
+  if (!Array.isArray(value) || value.length === 0) return fallback
+  const parsed: CommissionSlotItem[] = []
+  value.forEach((raw, idx) => {
+    if (!raw || typeof raw !== 'object') return
+    const obj = raw as Record<string, unknown>
+    const slotNum = typeof obj.slot === 'number' && Number.isFinite(obj.slot) ? obj.slot : idx + 1
+    const label =
+      typeof obj.label === 'string' && obj.label.trim().length > 0
+        ? obj.label.trim()
+        : `Slot ${slotNum}`
+    const note = typeof obj.note === 'string' ? obj.note : ''
+    parsed.push({
+      slot: slotNum,
+      label,
+      status: normalizeSlotStatus(obj.status),
+      note,
+    })
+  })
+  return parsed.length > 0 ? parsed : fallback
 }
 
 function asTermsRules(value: unknown, fallback: TermsRule[]): TermsRule[] {
@@ -187,6 +219,7 @@ export function buildFallbackAdminBundle(): AdminBundle {
     bio: PORTFOLIO_DATA.profile.bio,
     commission_status: PORTFOLIO_DATA.profile.status,
     status_note: PORTFOLIO_DATA.profile.statusNote,
+    commission_slots: PORTFOLIO_DATA.commissionSlots.map((s) => ({ ...s })),
     payment_methods: [...PORTFOLIO_DATA.termsOfService.paymentMethods],
     will_draw: [...PORTFOLIO_DATA.termsOfService.willDraw],
     wont_draw: [...PORTFOLIO_DATA.termsOfService.wontDraw],
@@ -448,8 +481,13 @@ export async function fetchLivePortfolioDataset(): Promise<PortfolioDataset> {
       .filter((d) => d.speaker === 'laverne' && d.trigger_type === 'SUPPRESS')
       .map((d) => d.text)
 
+    const commissionSlots = settingsRow
+      ? asCommissionSlots(settingsRow.commission_slots, PORTFOLIO_DATA.commissionSlots)
+      : PORTFOLIO_DATA.commissionSlots
+
     return {
       profile,
+      commissionSlots,
       commissionTiers,
       termsOfService,
       socials,
@@ -507,6 +545,10 @@ export async function fetchAdminBundle(): Promise<AdminBundle> {
           typeof rawSettings.status_note === 'string'
             ? rawSettings.status_note
             : fallback.settings.status_note,
+        commission_slots: asCommissionSlots(
+          rawSettings.commission_slots,
+          fallback.settings.commission_slots,
+        ),
         payment_methods: asStringArray(
           rawSettings.payment_methods,
           fallback.settings.payment_methods,

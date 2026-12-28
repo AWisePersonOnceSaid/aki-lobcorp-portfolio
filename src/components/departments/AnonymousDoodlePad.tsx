@@ -14,8 +14,8 @@ import { useFacility } from '../../context/useFacility'
 import { isSupabaseConfigured } from '../../lib/supabaseClient'
 import { submitAnonymousDoodle } from '../../lib/supabaseCommunity'
 
-const CANVAS_W = 800
-const CANVAS_H = 500
+const CANVAS_W = 560
+const CANVAS_H = 380
 const MAX_UNDO_STEPS = 25
 
 const QUICK_SWATCHES = [
@@ -37,10 +37,10 @@ interface Point {
 }
 
 /**
- * Extraction Team (Binah) StrawPage-style private Anonymous Doodle Drop:
- * - Spacious enlarged 800×500 logical HTML5 <canvas> with crisp white background
+ * Disciplinary Team (Gebura — Lower Briah Right Branch) StrawPage-style private Anonymous Doodle Area:
+ * - Responsive 560×380 logical HTML5 <canvas> with crisp white background
  * - Exact 1:1 mouse & iPad/touch coordinate mapping + `touch-action: none`
- * - Lightweight compact toolbar cleanly arranged above/beside the canvas
+ * - Color Wheel + swatches, brush size slider, smooth round brush, eraser, undo, clear
  * - Strictly private: submits PNG directly to `doodle_submissions` (admin-only view)
  */
 export function AnonymousDoodlePad() {
@@ -70,7 +70,7 @@ export function AnonymousDoodlePad() {
     ctx.restore()
   }, [])
 
-  // Initialize crisp 800×500 white canvas on mount
+  // Initialize crisp 560×380 white canvas on mount
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
@@ -235,77 +235,105 @@ export function AnonymousDoodlePad() {
 
   return (
     <div
-      id="extraction-doodle-drop"
-      className="flex flex-col border-2 border-[#D4AF37]/75 bg-[#0B0A08]/95 shadow-[0_0_34px_rgba(212,175,55,0.12)]"
+      id="disciplinary-doodle-drop"
+      className="relative flex flex-1 flex-col border-2 border-[#E63946]/75 bg-[#120A0B]/95 shadow-[0_0_32px_rgba(230,57,70,0.14)]"
     >
+      <span className="pointer-events-none absolute -top-0.5 -left-0.5 h-3.5 w-3.5 border-t-2 border-l-2 border-[#E63946]" />
+      <span className="pointer-events-none absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 border-b-2 border-r-2 border-[#F4F39E]" />
+
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#3A3016] bg-[#120F09] px-5 py-3">
-        <div className="flex items-center gap-2.5">
-          <Paintbrush className="h-4 w-4 text-[#D4AF37]" />
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4A1C22] bg-[#1A0D10] px-4 py-3">
+        <div className="flex items-center gap-2">
+          <Paintbrush className="h-4 w-4 shrink-0 text-[#E63946]" />
           <div>
-            <h3 className="font-display text-lg font-bold tracking-[0.08em] text-[#F4E3A1] uppercase">
-              ANONYMOUS DOODLE AREA // 800×500 CANVAS
+            <h3 className="font-display text-base font-bold tracking-[0.08em] text-[#FFD6DA] uppercase">
+              ANONYMOUS DOODLE AREA // 560×380
             </h3>
-            <p className="font-mono text-[11px] text-[#C8B268]">
+            <p className="font-mono text-[10px] text-[#E09BA2]">
               Draw something here and send it to me anonymously!
             </p>
           </div>
         </div>
         <span
           title="Doodles are private and only visible to Aki in /admin"
-          className="inline-flex items-center gap-1 border border-[#D4AF37]/65 bg-[#1B160B] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#F4E3A1] uppercase"
+          className="inline-flex items-center gap-1 border border-[#E63946]/70 bg-[#260E12] px-2 py-0.5 font-mono text-[9px] font-bold text-[#FF9CA4] uppercase"
         >
-          <Lock className="h-3 w-3 text-[#D4AF37]" />
-          <span>PRIVATE TO ADMIN</span>
+          <Lock className="h-3 w-3 text-[#E63946]" />
+          <span>PRIVATE</span>
         </span>
       </div>
 
-      {/* Spacious Layout: Compact Top Toolbar + Full-Width Enlarged 800×500 Canvas */}
-      <div className="flex flex-col gap-4 p-4 sm:p-5">
-        {/* Sleek Single-Bar Drawing Controls above Canvas for Maximum Drawing Room */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border border-[#352C15] bg-[#100E09] px-3.5 py-2.5">
-          {/* Tools: Brush / Eraser */}
-          <div className="flex items-center gap-1.5">
-            <button
-              id="doodle-tool-brush"
-              type="button"
-              onClick={() => {
-                playSfx('click')
-                setTool('brush')
-              }}
-              className={`clip-chamfer-sm inline-flex cursor-pointer items-center gap-1.5 border px-3 py-1.5 font-mono text-[11px] font-bold uppercase transition-colors ${
-                tool === 'brush'
-                  ? 'border-[#D4AF37] bg-[#D4AF37] text-[#0A0A0A]'
-                  : 'border-[#3D3319] bg-[#16130C] text-[#E6D69E] hover:border-[#D4AF37]'
-              }`}
-            >
-              <Paintbrush className="h-3.5 w-3.5" />
-              <span>Brush</span>
-            </button>
+      {/* Compact Responsive Toolbar + 560×380 Canvas */}
+      <div className="flex flex-1 flex-col justify-between gap-3 p-3.5 sm:p-4">
+        {/* Toolbar */}
+        <div className="space-y-2.5 border border-[#421A20] bg-[#160B0D] p-2.5">
+          {/* Row 1: Brush / Eraser + Undo / Clear */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <button
+                id="doodle-tool-brush"
+                type="button"
+                onClick={() => {
+                  playSfx('click')
+                  setTool('brush')
+                }}
+                className={`clip-chamfer-sm inline-flex cursor-pointer items-center gap-1 border px-2.5 py-1 font-mono text-[10px] font-bold uppercase transition-colors ${
+                  tool === 'brush'
+                    ? 'border-[#E63946] bg-[#E63946] text-[#0A0A0A]'
+                    : 'border-[#4D2228] bg-[#1E1013] text-[#F2C2C7] hover:border-[#E63946]'
+                }`}
+              >
+                <Paintbrush className="h-3 w-3" />
+                <span>Brush</span>
+              </button>
 
-            <button
-              id="doodle-tool-eraser"
-              type="button"
-              onClick={() => {
-                playSfx('click')
-                setTool('eraser')
-              }}
-              className={`clip-chamfer-sm inline-flex cursor-pointer items-center gap-1.5 border px-3 py-1.5 font-mono text-[11px] font-bold uppercase transition-colors ${
-                tool === 'eraser'
-                  ? 'border-[#F4F39E] bg-[#F4F39E] text-[#0A0A0A]'
-                  : 'border-[#3D3319] bg-[#16130C] text-[#E6D69E] hover:border-[#F4F39E]'
-              }`}
-            >
-              <Eraser className="h-3.5 w-3.5" />
-              <span>Eraser</span>
-            </button>
+              <button
+                id="doodle-tool-eraser"
+                type="button"
+                onClick={() => {
+                  playSfx('click')
+                  setTool('eraser')
+                }}
+                className={`clip-chamfer-sm inline-flex cursor-pointer items-center gap-1 border px-2.5 py-1 font-mono text-[10px] font-bold uppercase transition-colors ${
+                  tool === 'eraser'
+                    ? 'border-[#F4F39E] bg-[#F4F39E] text-[#0A0A0A]'
+                    : 'border-[#4D2228] bg-[#1E1013] text-[#F2C2C7] hover:border-[#F4F39E]'
+                }`}
+              >
+                <Eraser className="h-3 w-3" />
+                <span>Eraser</span>
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                id="doodle-undo-btn"
+                type="button"
+                disabled={undoCount === 0}
+                onClick={handleUndo}
+                className="inline-flex cursor-pointer items-center gap-1 border border-[#4D2228] bg-[#1E1013] px-2 py-1 font-mono text-[10px] font-semibold text-[#F2C2C7] uppercase transition-colors hover:border-[#F4F39E] hover:text-[#F4F39E] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Undo2 className="h-3 w-3" />
+                <span>Undo</span>
+              </button>
+
+              <button
+                id="doodle-clear-btn"
+                type="button"
+                onClick={handleClear}
+                className="inline-flex cursor-pointer items-center gap-1 border border-[#61232B] bg-[#260D11] px-2 py-1 font-mono text-[10px] font-semibold text-[#FF8A93] uppercase transition-colors hover:bg-[#E63946] hover:text-[#0A0A0A]"
+              >
+                <Trash2 className="h-3 w-3" />
+                <span>Clear</span>
+              </button>
+            </div>
           </div>
 
-          {/* Color Wheel + Quick Swatches */}
-          <div className="flex flex-wrap items-center gap-2">
+          {/* Row 2: Color Wheel + Quick Swatches + Size Slider */}
+          <div className="flex flex-wrap items-center gap-2 border-t border-[#36161B] pt-2">
             <label
               title="Color Wheel / Custom Color Picker"
-              className="inline-flex cursor-pointer items-center gap-1.5 border border-[#4D3F1C] bg-[#16130C] px-2 py-1 font-mono text-[10px] font-bold text-[#F4E3A1] uppercase"
+              className="inline-flex cursor-pointer items-center gap-1 border border-[#59262E] bg-[#1D0F12] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#FFD6DA] uppercase"
             >
               <input
                 id="doodle-color-picker"
@@ -315,12 +343,12 @@ export function AnonymousDoodlePad() {
                   setColor(e.target.value)
                   setTool('brush')
                 }}
-                className="h-5 w-6 cursor-pointer border-0 bg-transparent p-0"
+                className="h-4 w-5 cursor-pointer border-0 bg-transparent p-0"
               />
-              <span>Color</span>
+              <span>Wheel</span>
             </label>
 
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1">
               {QUICK_SWATCHES.map((swatch) => {
                 const active = tool === 'brush' && color.toLowerCase() === swatch.toLowerCase()
                 return (
@@ -332,74 +360,49 @@ export function AnonymousDoodlePad() {
                       setColor(swatch)
                       setTool('brush')
                     }}
-                    className={`h-6 w-6 cursor-pointer border transition-transform hover:scale-110 ${
+                    className={`h-5 w-5 cursor-pointer border transition-transform hover:scale-110 ${
                       active
                         ? 'scale-110 border-2 border-[#F4F39E] ring-1 ring-white'
-                        : 'border-[#4D3F1C]'
+                        : 'border-[#59262E]'
                     }`}
                     style={{ backgroundColor: swatch }}
                   />
                 )
               })}
             </div>
-          </div>
 
-          {/* Brush Size Slider + Live Preview */}
-          <div className="flex min-w-[180px] flex-1 items-center gap-2.5 sm:max-w-[230px]">
-            <label
-              htmlFor="doodle-size-slider"
-              className="shrink-0 font-mono text-[10px] font-bold tracking-[0.08em] text-[#D4AF37] uppercase"
-            >
-              {brushSize}px
-            </label>
-            <input
-              id="doodle-size-slider"
-              type="range"
-              min={1}
-              max={42}
-              value={brushSize}
-              onChange={(e) => setBrushSize(Number(e.target.value))}
-              className="h-1.5 flex-1 cursor-pointer accent-[#D4AF37]"
-            />
-            <div className="flex h-7 w-7 shrink-0 items-center justify-center border border-[#4D3F1C] bg-white">
-              <span
-                className="rounded-full"
-                style={{
-                  width: `${Math.min(22, Math.max(3, brushSize * 0.6))}px`,
-                  height: `${Math.min(22, Math.max(3, brushSize * 0.6))}px`,
-                  backgroundColor: tool === 'eraser' ? '#D1D5DB' : color,
-                }}
+            <div className="ml-auto flex min-w-[130px] flex-1 items-center gap-2 sm:max-w-[180px]">
+              <label
+                htmlFor="doodle-size-slider"
+                className="shrink-0 font-mono text-[10px] font-bold text-[#FF8A93] uppercase"
+              >
+                {brushSize}px
+              </label>
+              <input
+                id="doodle-size-slider"
+                type="range"
+                min={1}
+                max={36}
+                value={brushSize}
+                onChange={(e) => setBrushSize(Number(e.target.value))}
+                className="h-1.5 flex-1 cursor-pointer accent-[#E63946]"
               />
+              <div className="flex h-6 w-6 shrink-0 items-center justify-center border border-[#59262E] bg-white">
+                <span
+                  className="rounded-full"
+                  style={{
+                    width: `${Math.min(18, Math.max(3, brushSize * 0.55))}px`,
+                    height: `${Math.min(18, Math.max(3, brushSize * 0.55))}px`,
+                    backgroundColor: tool === 'eraser' ? '#D1D5DB' : color,
+                  }}
+                />
+              </div>
             </div>
-          </div>
-
-          {/* Undo & Clear */}
-          <div className="flex items-center gap-1.5">
-            <button
-              id="doodle-undo-btn"
-              type="button"
-              disabled={undoCount === 0}
-              onClick={handleUndo}
-              className="inline-flex cursor-pointer items-center gap-1 border border-[#3D3319] bg-[#16130C] px-2.5 py-1.5 font-mono text-[11px] font-semibold text-[#E6D69E] uppercase transition-colors hover:border-[#D4AF37] hover:text-[#F4E3A1] disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <Undo2 className="h-3.5 w-3.5" />
-              <span>Undo</span>
-            </button>
-
-            <button
-              id="doodle-clear-btn"
-              type="button"
-              onClick={handleClear}
-              className="inline-flex cursor-pointer items-center gap-1 border border-[#522429] bg-[#1D0D0F] px-2.5 py-1.5 font-mono text-[11px] font-semibold text-[#FF8A93] uppercase transition-colors hover:bg-[#E63946] hover:text-[#0A0A0A]"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              <span>Clear</span>
-            </button>
           </div>
         </div>
 
-        {/* Enlarged Spacious 800×500 Crisp White Canvas (mouse + iPad/touch with touch-action: none) */}
-        <div className="mx-auto w-full max-w-[960px] overflow-hidden border-2 border-[#D4AF37]/75 bg-white shadow-[0_0_32px_rgba(212,175,55,0.18)]">
+        {/* Responsive 560×380 Crisp White Canvas (mouse + iPad/touch with touch-action: none) */}
+        <div className="w-full overflow-hidden border-2 border-[#E63946]/70 bg-white shadow-[0_0_24px_rgba(230,57,70,0.16)]">
           <canvas
             ref={canvasRef}
             id="doodle-canvas"
@@ -410,43 +413,43 @@ export function AnonymousDoodlePad() {
             onPointerUp={finishStroke}
             onPointerCancel={finishStroke}
             style={{ touchAction: 'none' }}
-            className="block aspect-[800/500] w-full cursor-crosshair select-none"
+            className="block aspect-[560/380] w-full cursor-crosshair select-none"
           />
         </div>
 
         {/* Bottom Bar: Optional Anonymous Nickname + SEND DOODLE */}
-        <div className="mx-auto flex w-full max-w-[960px] flex-col gap-2.5 sm:flex-row sm:items-center">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <input
             id="doodle-sender-input"
             type="text"
             maxLength={32}
             value={senderName}
             onChange={(e) => setSenderName(e.target.value)}
-            placeholder="Optional anonymous nickname (defaults to Anonymous)"
-            className="flex-1 border border-[#3D3319] bg-[#080705] px-3.5 py-2.5 font-mono text-xs text-[#F4E3A1] placeholder:text-[#7A6B42] focus:border-[#D4AF37] focus:outline-none"
+            placeholder="Optional nickname (default: Anonymous)"
+            className="flex-1 border border-[#4D2228] bg-[#0B0607] px-3 py-2 font-mono text-xs text-[#FFE2E5] placeholder:text-[#8E5D63] focus:border-[#E63946] focus:outline-none"
           />
           <button
             id="doodle-send-btn"
             type="button"
             disabled={sending}
             onClick={() => void handleSendDoodle()}
-            className="clip-chamfer-sm inline-flex cursor-pointer items-center justify-center gap-2 bg-[#D4AF37] px-6 py-2.5 font-display text-base font-bold tracking-[0.14em] text-[#0A0A0A] uppercase transition-colors hover:bg-[#1EF232] disabled:cursor-not-allowed disabled:opacity-60"
+            className="clip-chamfer-sm inline-flex cursor-pointer items-center justify-center gap-1.5 bg-[#E63946] px-4 py-2 font-display text-sm font-bold tracking-[0.12em] text-[#0A0A0A] uppercase transition-colors hover:bg-[#1EF232] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {sending ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <Send className="h-4 w-4" />
+              <Send className="h-3.5 w-3.5" />
             )}
-            <span>{sending ? 'TRANSMITTING...' : 'SEND DOODLE'}</span>
+            <span>{sending ? 'SENDING...' : 'SEND DOODLE'}</span>
           </button>
         </div>
 
         {errorMsg && (
           <div
             role="alert"
-            className="mx-auto flex w-full max-w-[960px] items-start gap-2 border border-[#E63946] bg-[#240B0D] px-3.5 py-2.5 font-mono text-xs text-[#FF9CA4]"
+            className="flex items-start gap-2 border border-[#E63946] bg-[#240B0D] px-3 py-2 font-mono text-[11px] text-[#FF9CA4]"
           >
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#E63946]" />
+            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#E63946]" />
             <span>{errorMsg}</span>
           </div>
         )}
@@ -455,17 +458,12 @@ export function AnonymousDoodlePad() {
           <div
             id="doodle-toast-banner"
             role="status"
-            className="mx-auto flex w-full max-w-[960px] items-center gap-2 border border-[#1EF232] bg-[#0B2010] px-3.5 py-2.5 font-mono text-xs font-bold text-[#A8FFB1]"
+            className="flex items-center gap-2 border border-[#1EF232] bg-[#0B2010] px-3 py-2 font-mono text-[11px] font-bold text-[#A8FFB1]"
           >
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-[#1EF232]" />
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#1EF232]" />
             <span>{toastMsg}</span>
           </div>
         )}
-
-        <p className="mx-auto w-full max-w-[960px] text-center font-mono text-[10px] text-[#8E7D4F]">
-          Extraction Protocol: submitted doodles are strictly private, encrypted straight to
-          Aki&apos;s admin console, and never displayed publicly.
-        </p>
       </div>
     </div>
   )

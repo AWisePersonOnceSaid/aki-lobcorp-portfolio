@@ -1,5 +1,14 @@
 export type CommissionStatus = 'OPEN' | 'WAITLIST' | 'CLOSED'
 
+export type CommissionSlotStatus = 'OPEN' | 'SKETCHING' | 'IN PROGRESS' | 'TAKEN'
+
+export interface CommissionSlotItem {
+  slot: number
+  label: string
+  status: CommissionSlotStatus
+  note: string
+}
+
 export type RiskLevel = 'ZAYIN' | 'TETH' | 'HE' | 'WAW' | 'ALEPH'
 
 export type WorkType = 'instinct' | 'insight' | 'attachment' | 'repression'
@@ -12,6 +21,8 @@ export type DepartmentId =
   | 'safety'
   | 'training'
   | 'central'
+  | 'welfare'
+  | 'disciplinary'
   | 'record'
   | 'extraction'
 
@@ -117,11 +128,12 @@ export interface BootLogEntry {
 }
 
 /**
- * Unified top-level portfolio schema — designed to map cleanly to a future
- * Supabase `/admin` live editor without modifying UI components.
+ * Unified top-level portfolio schema — designed to map cleanly to
+ * Supabase `/admin` live editing without modifying UI components.
  */
 export interface PortfolioDataset {
   profile: ArtistProfile
+  commissionSlots: CommissionSlotItem[]
   commissionTiers: CommissionTier[]
   termsOfService: TermsOfService
   socials: SocialLinkItem[]
@@ -268,6 +280,12 @@ export const PORTFOLIO_DATA: PortfolioDataset = {
       },
     ],
   },
+
+  commissionSlots: [
+    { slot: 1, label: 'Slot 1', status: 'OPEN', note: 'Available — DM on Discord!' },
+    { slot: 2, label: 'Slot 2', status: 'OPEN', note: 'Available — DM on Discord!' },
+    { slot: 3, label: 'Slot 3', status: 'OPEN', note: 'Available — DM on Discord!' },
+  ],
 
   commissionTiers: [
     {
@@ -703,6 +721,8 @@ export const LOBCORP_ASSETS = {
     netzach: '/assets/lobcorp/portraits/netzach.png',
     hod: '/assets/lobcorp/portraits/hod.png',
     tiphereth: '/assets/lobcorp/portraits/tiphereth.png',
+    chesed: '/assets/lobcorp/portraits/chesed.png',
+    gebura: '/assets/lobcorp/portraits/gebura.png',
     hokma: '/assets/lobcorp/portraits/hokma.png',
     binah: '/assets/lobcorp/portraits/binah.png',
   },

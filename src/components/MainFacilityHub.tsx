@@ -12,11 +12,13 @@ import { OrdealBanner } from './OrdealBanner'
 import { SephirotMiniMap } from './SephirotMiniMap'
 import { CentralCommandSection } from './departments/CentralCommandSection'
 import { ControlTeamSection } from './departments/ControlTeamSection'
+import { DisciplinaryTeamSection } from './departments/DisciplinaryTeamSection'
 import { ExtractionTeamSection } from './departments/ExtractionTeamSection'
 import { InformationTeamSection } from './departments/InformationTeamSection'
 import { RecordTeamSection } from './departments/RecordTeamSection'
 import { SafetyTeamSection } from './departments/SafetyTeamSection'
 import { TrainingTeamSection } from './departments/TrainingTeamSection'
+import { WelfareTeamSection } from './departments/WelfareTeamSection'
 import { LaverneStage } from './laverne/LaverneStage'
 
 const DEPARTMENT_ORDER: DepartmentId[] = [
@@ -25,6 +27,8 @@ const DEPARTMENT_ORDER: DepartmentId[] = [
   'safety',
   'training',
   'central',
+  'welfare',
+  'disciplinary',
   'record',
   'extraction',
 ]
@@ -32,9 +36,9 @@ const DEPARTMENT_ORDER: DepartmentId[] = [
 /**
  * Main scrollable Lobotomy Corporation Facility Hub aligned to all 3 canon
  * Sephirot Tree layers:
- * - ASIYAH LAYER (Yellow): Malkuth (Profile) -> Yesod (Pricing) -> Netzach (TOS) & Hod (Contact)
- * - BRIAH LAYER (Green): Tiphereth (Central Command Gold Art Gallery)
- * - ATZILUTH LAYER (Silver/White): Hokma (Record Bulletin) -> Binah (Extraction 800x500 Doodle Drop)
+ * - ASIYAH LAYER (Yellow): Malkuth (Profile) -> Yesod (Pricing) -> Netzach (TOS) & Hod (How to Order)
+ * - BRIAH LAYER (Green): Tiphereth (Gallery) -> Chesed (Queue / Jukebox) & Gebura (Anonymous Doodle)
+ * - ATZILUTH LAYER (Silver/White): Hokma (Comments Bulletin) -> Binah (Contact & Socials)
  */
 export function MainFacilityHub() {
   const {
@@ -149,7 +153,7 @@ export function MainFacilityHub() {
           className="pointer-events-none absolute top-12 bottom-36 left-1/2 -z-10 hidden w-px -translate-x-1/2 lg:block"
           style={{
             background:
-              'linear-gradient(180deg, rgba(244,243,158,0.45) 0%, rgba(157,124,244,0.35) 26%, rgba(42,227,132,0.4) 55%, rgba(226,232,240,0.4) 80%, rgba(212,175,55,0.4) 100%)',
+              'linear-gradient(180deg, rgba(244,243,158,0.45) 0%, rgba(157,124,244,0.35) 22%, rgba(42,227,132,0.4) 48%, rgba(59,130,246,0.38) 66%, rgba(226,232,240,0.4) 84%, rgba(212,175,55,0.42) 100%)',
             boxShadow: '0 0 14px rgba(244,243,158,0.22)',
           }}
         />
@@ -183,15 +187,25 @@ export function MainFacilityHub() {
           className="h-1 w-full"
         />
 
-        <TreeCircuitStem color="#9D7CF4" variant="split" />
+        <TreeCircuitStem
+          color="#9D7CF4"
+          variant="split"
+          leftColor="#35C97B"
+          rightColor="#E68430"
+        />
 
-        {/* 3. Lower Asiyah Balanced 2-Column Branch Row: Safety (Netzach, Left) & Training (Hod, Right) */}
+        {/* 3. Lower Asiyah Balanced 2-Column Row: Safety (Netzach, Left) & Training (Hod, Right) */}
         <div className="mt-6 grid grid-cols-1 items-stretch gap-6 lg:mt-0 lg:grid-cols-2">
           <SafetyTeamSection />
-          <TrainingTeamSection />
+          <TrainingTeamSection onJump={handleJumpToDepartment} />
         </div>
 
-        <TreeCircuitStem color="#2AE384" variant="merge" />
+        <TreeCircuitStem
+          color="#2AE384"
+          variant="merge"
+          leftColor="#35C97B"
+          rightColor="#E68430"
+        />
 
         {/* ============================================================
             LAYER 02: BRIAH LAYER (Middle — Green)
@@ -201,7 +215,7 @@ export function MainFacilityHub() {
             id="layer-briah"
             layerIndex="02"
             title="BRIAH LAYER"
-            subtitle="Central Command Team (Tiphereth) — Art Gallery Archive"
+            subtitle="Central Command (Tiphereth) • Welfare (Chesed) & Disciplinary (Gebura)"
             accent="#2AE384"
             glow="rgba(42, 227, 132, 0.36)"
             bgTint="rgba(9, 22, 15, 0.94)"
@@ -211,29 +225,47 @@ export function MainFacilityHub() {
         {/* 4. Center Full-Width — CENTRAL COMMAND TEAM (Tiphereth — Gold Gallery) */}
         <CentralCommandSection onOpenLightbox={handleOpenLightbox} />
 
-        <TreeCircuitStem color="#E2E8F0" variant="straight" />
+        <TreeCircuitStem
+          color="#EAB308"
+          variant="split"
+          leftColor="#3B82F6"
+          rightColor="#E63946"
+        />
+
+        {/* 5. Lower Briah Balanced 2-Column Row: Welfare (Chesed, Left) & Disciplinary (Gebura, Right) */}
+        <div className="mt-6 grid grid-cols-1 items-stretch gap-6 lg:mt-0 lg:grid-cols-2">
+          <WelfareTeamSection onJump={handleJumpToDepartment} />
+          <DisciplinaryTeamSection />
+        </div>
+
+        <TreeCircuitStem
+          color="#E2E8F0"
+          variant="merge"
+          leftColor="#3B82F6"
+          rightColor="#E63946"
+        />
 
         {/* ============================================================
-            LAYER 03: ATZILUTH LAYER (Bottom — Silver/White)
+            LAYER 03: ATZILUTH LAYER (Very Bottom — Silver/White)
            ============================================================ */}
-        <div className="mt-6 lg:mt-2">
+        <div className="mt-8 lg:mt-2">
           <LayerDividerBanner
             id="layer-atziluth"
             layerIndex="03"
             title="ATZILUTH LAYER"
-            subtitle="Record Team (Hokma — Bulletin) • Extraction Team (Binah — 800×500 Doodle Drop)"
+            subtitle="Record Team (Hokma — Comments Bulletin) • Extraction Team (Binah — Contact & Socials)"
             accent="#E2E8F0"
             glow="rgba(226, 232, 240, 0.36)"
             bgTint="rgba(15, 19, 24, 0.94)"
           />
         </div>
 
-        {/* 5. Full-Width — RECORD TEAM (Hokma — Anonymous Feedback Bulletin) */}
+        {/* 6. Full-Width — RECORD TEAM (Hokma — Anonymous Feedback Bulletin) */}
         <RecordTeamSection />
 
         <TreeCircuitStem color="#D4AF37" variant="straight" />
 
-        {/* 6. Full-Width — EXTRACTION TEAM (Binah — Spacious 800×500 Doodle Drop) */}
+        {/* 7. Full-Width — EXTRACTION TEAM (Binah — Contact & Socials) */}
         <div className="mt-4 lg:mt-0">
           <ExtractionTeamSection />
         </div>

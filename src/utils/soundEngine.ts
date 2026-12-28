@@ -1,15 +1,14 @@
 import { assetUrl } from './assetUrl'
 
 export type WorkOutcome = 'GOOD' | 'NORMAL' | 'BAD'
+export type BgmTrackId = 'neutral' | 'ordeal'
 
-const NEUTRAL_VOLUME = 0.35
-const ORDEAL_VOLUME = 0.42
+const DEFAULT_BGM_VOLUME = 0.35
 
 /**
  * Dual-layer Facility Audio Engine:
- * 1) HTML5 Audio BGM manager for `Neutral 01` (loops at ~35% after START DAY)
- *    and `First Warning` (plays immediately during Ordeals, then crossfades back).
- *    Uses `assetUrl(...)` so both hosted MP3s and standalone HTML previews play reliably.
+ * 1) HTML5 Audio BGM manager for `Neutral 01` and `First Warning`, supporting
+ *    automatic Ordeal crossfades plus manual Welfare Team Jukebox switching & volume.
  * 2) Web Audio API industrial SFX synthesizer for terminal clicks, PE/NE-Box
  *    roll ticks, work result stamps, and Ordeal chimes.
  */
@@ -22,7 +21,14 @@ class FacilitySoundEngine {
   private isMuted = false
   private isDayActive = false
   private isOrdealActive = false
+  private currentTrack: BgmTrackId = 'neutral'
+  private bgmVolume = DEFAULT_BGM_VOLUME
   private retryUnlockBound = false
+
+  private getTargetVolume(track: BgmTrackId): number {
+    const boost = track === 'ordeal' ? 1.15 : 1.0
+    return Math.max(0, Math.min(1, this.bgmVolume * boost))
+  }
 
   private ensureTracks() {
     if (typeof window === 'undefined' || typeof Audio === 'undefined') return
@@ -30,14 +36,14 @@ class FacilitySoundEngine {
       const a = new Audio(assetUrl('/assets/audio/neutral_01.mp3'))
       a.loop = true
       a.preload = 'auto'
-      a.volume = NEUTRAL_VOLUME
+      a.volume = this.getTargetVolume('neutral')
       this.neutralTrack = a
     }
     if (!this.ordealTrack) {
       const a = new Audio(assetUrl('/assets/audio/first_warning.mp3'))
       a.loop = true
       a.preload = 'auto'
-      a.volume = ORDEAL_VOLUME
+      a.volume = this.getTargetVolume('ordeal')
       this.ordealTrack = a
     }
   }
@@ -90,9 +96,9 @@ class FacilitySoundEngine {
       window.removeEventListener('pointerdown', unlock)
       window.removeEventListener('keydown', unlock)
       if (!this.isMuted && this.isDayActive) {
-        const active = this.isOrdealActive ? this.ordealTrack : this.neutralTrack
+        const active = this.currentTrack === 'ordeal' ? this.ordealTrack : this.neutralTrack
         if (active && active.paused) {
-          active.volume = this.isOrdealActive ? ORDEAL_VOLUME : NEUTRAL_VOLUME
+          active.volume = this.getTargetVolume(this.currentTrack)
           active.play().catch(() => {})
         }
       }
@@ -106,7 +112,6 @@ class FacilitySoundEngine {
       const promise = audio.play()
       if (promise && typeof promise.catch === 'function') {
         promise.catch(() => {
-          // If autoplay was blocked on this tick, retry on next user interaction
           this.bindInteractionRetry()
         })
       }
@@ -115,10 +120,55 @@ class FacilitySoundEngine {
     }
   }
 
+  setBgmVolume(nextVolume: number) {
+    this.bgmVolume = Math.max(0, Math.min(1, nextVolume))
+    this.ensureTracks()
+    if (this.isMuted || !this.isDayActive) return
+    const active = this.currentTrack === 'ordeal' ? this.ordealTrack : this.neutralTrack
+    if (active) {
+      this.cancelFade(active)
+      active.volume = this.getTargetVolume(this.currentTrack)
+    }
+  }
+
+  selectTrack(track: BgmTrackId, muted: boolean) {
+    this.isMuted = muted
+    this.isDayActive = true
+    this.currentTrack = track
+    this.isOrdealActive = track === 'ordeal'
+    this.ensureTracks()
+    if (!this.neutralTrack || !this.ordealTrack) return
+
+    const targetAudio = track === 'ordeal' ? this.ordealTrack : this.neutralTrack
+    const otherAudio = track === 'ordeal' ? this.neutralTrack : this.ordealTrack
+
+    if (muted) {
+      this.cancelFade(targetAudio)
+      this.cancelFade(otherAudio)
+      targetAudio.pause()
+      otherAudio.pause()
+      return
+    }
+
+    this.fadeTo(otherAudio, 0, 260, () => {
+      if (this.currentTrack === track) {
+        otherAudio.pause()
+      }
+    })
+
+    targetAudio.muted = false
+    if (targetAudio.paused) {
+      targetAudio.volume = Math.min(0.08, this.getTargetVolume(track))
+      this.safePlay(targetAudio)
+    }
+    this.fadeTo(targetAudio, this.getTargetVolume(track), 380)
+  }
+
   startDayMusic(muted: boolean) {
     this.isMuted = muted
     this.isDayActive = true
     this.isOrdealActive = false
+    this.currentTrack = 'neutral'
     this.ensureTracks()
     if (!this.neutralTrack || !this.ordealTrack) return
 
@@ -133,16 +183,16 @@ class FacilitySoundEngine {
       return
     }
 
-    // Start at audible non-zero volume inside the START DAY user click gesture
     this.neutralTrack.muted = false
-    this.neutralTrack.volume = 0.08
+    this.neutralTrack.volume = Math.min(0.08, this.getTargetVolume('neutral'))
     this.safePlay(this.neutralTrack)
-    this.fadeTo(this.neutralTrack, NEUTRAL_VOLUME, 650)
+    this.fadeTo(this.neutralTrack, this.getTargetVolume('neutral'), 650)
   }
 
   enterOrdealMusic(muted: boolean) {
     this.isMuted = muted
     this.isOrdealActive = true
+    this.currentTrack = 'ordeal'
     this.ensureTracks()
     if (!this.neutralTrack || !this.ordealTrack) return
 
@@ -153,26 +203,27 @@ class FacilitySoundEngine {
     }
 
     this.fadeTo(this.neutralTrack, 0, 180, () => {
-      if (this.isOrdealActive && this.neutralTrack) {
+      if (this.currentTrack === 'ordeal' && this.neutralTrack) {
         this.neutralTrack.pause()
       }
     })
 
     this.ordealTrack.muted = false
     this.ordealTrack.currentTime = 0
-    this.ordealTrack.volume = 0.12
+    this.ordealTrack.volume = Math.min(0.12, this.getTargetVolume('ordeal'))
     this.safePlay(this.ordealTrack)
-    this.fadeTo(this.ordealTrack, ORDEAL_VOLUME, 160)
+    this.fadeTo(this.ordealTrack, this.getTargetVolume('ordeal'), 160)
   }
 
   exitOrdealMusic(muted: boolean) {
     this.isMuted = muted
     this.isOrdealActive = false
+    this.currentTrack = 'neutral'
     this.ensureTracks()
     if (!this.neutralTrack || !this.ordealTrack) return
 
     this.fadeTo(this.ordealTrack, 0, 1500, () => {
-      if (!this.isOrdealActive && this.ordealTrack) {
+      if (this.currentTrack !== 'ordeal' && this.ordealTrack) {
         this.ordealTrack.pause()
         this.ordealTrack.currentTime = 0
       }
@@ -182,13 +233,14 @@ class FacilitySoundEngine {
       this.neutralTrack.muted = false
       this.neutralTrack.volume = Math.max(0.03, this.neutralTrack.volume)
       this.safePlay(this.neutralTrack)
-      this.fadeTo(this.neutralTrack, NEUTRAL_VOLUME, 1650)
+      this.fadeTo(this.neutralTrack, this.getTargetVolume('neutral'), 1650)
     }
   }
 
   stopAllMusic() {
     this.isDayActive = false
     this.isOrdealActive = false
+    this.currentTrack = 'neutral'
     if (this.neutralTrack) {
       const track = this.neutralTrack
       this.fadeTo(track, 0, 280, () => {
@@ -222,16 +274,16 @@ class FacilitySoundEngine {
 
     if (!this.isDayActive) return
 
-    if (this.isOrdealActive) {
+    if (this.currentTrack === 'ordeal' || this.isOrdealActive) {
       this.ordealTrack.muted = false
-      this.ordealTrack.volume = 0.1
+      this.ordealTrack.volume = Math.min(0.1, this.getTargetVolume('ordeal'))
       this.safePlay(this.ordealTrack)
-      this.fadeTo(this.ordealTrack, ORDEAL_VOLUME, 350)
+      this.fadeTo(this.ordealTrack, this.getTargetVolume('ordeal'), 350)
     } else {
       this.neutralTrack.muted = false
-      this.neutralTrack.volume = 0.08
+      this.neutralTrack.volume = Math.min(0.08, this.getTargetVolume('neutral'))
       this.safePlay(this.neutralTrack)
-      this.fadeTo(this.neutralTrack, NEUTRAL_VOLUME, 450)
+      this.fadeTo(this.neutralTrack, this.getTargetVolume('neutral'), 450)
     }
   }
 

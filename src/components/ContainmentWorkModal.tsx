@@ -739,7 +739,7 @@ export function ContainmentWorkModal({
                   onClick={() => {
                     playSfx('click')
                     onClose()
-                    onOrderClick('training')
+                    onOrderClick('extraction')
                   }}
                   className="clip-chamfer-sm inline-flex w-full cursor-pointer items-center justify-center gap-1.5 bg-[#F4F39E] px-3 py-2 font-display text-sm font-bold tracking-[0.1em] text-[#0A0A0A] uppercase transition-colors hover:bg-[#1EF232]"
                 >

@@ -104,34 +104,41 @@ export function LayerDividerBanner({
 export function TreeCircuitStem({
   color,
   variant = 'straight',
+  leftColor = '#35C97B',
+  rightColor = '#E68430',
 }: {
   color: string
   variant?: 'straight' | 'split' | 'merge'
+  leftColor?: string
+  rightColor?: string
 }) {
   if (variant === 'split') {
     return (
       <div aria-hidden="true" className="pointer-events-none relative mx-auto hidden h-14 w-full max-w-4xl lg:block">
-        {/* Top stem from Yesod */}
+        {/* Top stem */}
         <div
           className="absolute top-0 left-1/2 h-7 w-[2px] -translate-x-1/2"
           style={{ backgroundColor: color, boxShadow: `0 0 12px ${color}` }}
         />
-        {/* Horizontal branch bar connecting Netzach (left) and Hod (right) */}
+        {/* Horizontal branch bar connecting Left and Right branches */}
         <div
           className="absolute top-7 right-1/4 left-1/4 h-[2px]"
-          style={{ backgroundColor: color, boxShadow: `0 0 12px ${color}` }}
+          style={{
+            background: `linear-gradient(90deg, ${leftColor} 0%, ${color} 50%, ${rightColor} 100%)`,
+            boxShadow: `0 0 12px ${color}`,
+          }}
         />
-        {/* Left leg down to Netzach */}
+        {/* Left leg */}
         <div
           className="absolute top-7 left-1/4 h-7 w-[2px]"
-          style={{ backgroundColor: '#35C97B', boxShadow: '0 0 12px #35C97B' }}
+          style={{ backgroundColor: leftColor, boxShadow: `0 0 12px ${leftColor}` }}
         />
-        {/* Right leg down to Hod */}
+        {/* Right leg */}
         <div
           className="absolute top-7 right-1/4 h-7 w-[2px]"
-          style={{ backgroundColor: '#E68430', boxShadow: '0 0 12px #E68430' }}
+          style={{ backgroundColor: rightColor, boxShadow: `0 0 12px ${rightColor}` }}
         />
-        {/* Junction nodes */}
+        {/* Junction node */}
         <span
           className="absolute top-[25px] left-1/2 h-2 w-2 -translate-x-1/2"
           style={{ backgroundColor: color, boxShadow: `0 0 10px ${color}` }}
@@ -143,25 +150,25 @@ export function TreeCircuitStem({
   if (variant === 'merge') {
     return (
       <div aria-hidden="true" className="pointer-events-none relative mx-auto hidden h-14 w-full max-w-4xl lg:block">
-        {/* Left leg from Netzach */}
+        {/* Left leg */}
         <div
           className="absolute top-0 left-1/4 h-7 w-[2px]"
-          style={{ backgroundColor: '#35C97B', boxShadow: '0 0 12px #35C97B' }}
+          style={{ backgroundColor: leftColor, boxShadow: `0 0 12px ${leftColor}` }}
         />
-        {/* Right leg from Hod */}
+        {/* Right leg */}
         <div
           className="absolute top-0 right-1/4 h-7 w-[2px]"
-          style={{ backgroundColor: '#E68430', boxShadow: '0 0 12px #E68430' }}
+          style={{ backgroundColor: rightColor, boxShadow: `0 0 12px ${rightColor}` }}
         />
-        {/* Converging bar into Briah */}
+        {/* Converging bar */}
         <div
           className="absolute top-7 right-1/4 left-1/4 h-[2px]"
           style={{
-            background: 'linear-gradient(90deg, #35C97B 0%, #2AE384 50%, #E68430 100%)',
+            background: `linear-gradient(90deg, ${leftColor} 0%, ${color} 50%, ${rightColor} 100%)`,
             boxShadow: `0 0 12px ${color}`,
           }}
         />
-        {/* Center stem down into Briah Layer */}
+        {/* Center stem down into next layer */}
         <div
           className="absolute top-7 left-1/2 h-7 w-[2px] -translate-x-1/2"
           style={{ backgroundColor: color, boxShadow: `0 0 12px ${color}` }}

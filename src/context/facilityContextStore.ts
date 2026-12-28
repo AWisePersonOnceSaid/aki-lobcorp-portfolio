@@ -7,9 +7,16 @@ import type {
   WorkType,
 } from '../data/portfolioData'
 import type { DeviceState } from '../hooks/useDeviceState'
-import type { WorkOutcome } from '../utils/soundEngine'
+import type { BgmTrackId, WorkOutcome } from '../utils/soundEngine'
 
 export type FacilityPhase = 'loading' | 'hub'
+
+export type LaverneRemoteAction = 'talk' | 'dance'
+
+export interface LaverneCommand {
+  id: number
+  action: LaverneRemoteAction
+}
 
 export type SfxKind =
   | 'click'
@@ -64,6 +71,8 @@ export interface ActiveDialogue {
 export interface FacilityContextValue extends DeviceState {
   phase: FacilityPhase
   soundMuted: boolean
+  bgmTrack: BgmTrackId
+  bgmVolume: number
   instantView: boolean
   showSprite: boolean
   portfolioData: PortfolioDataset
@@ -71,10 +80,14 @@ export interface FacilityContextValue extends DeviceState {
   activeWorkEvent: ActiveWorkEvent | null
   activeOrdeal: ActiveOrdeal | null
   activeDialogue: ActiveDialogue | null
+  laverneCommand: LaverneCommand | null
   hasAutoOrdealFired: boolean
   toggleSoundMuted: () => void
+  selectBgmTrack: (track: BgmTrackId) => void
+  setBgmVolume: (volume: number) => void
   toggleInstantView: () => void
   toggleShowSprite: () => void
+  dispatchLaverneAction: (action: LaverneRemoteAction) => void
   startDay: () => void
   rebootFacility: () => void
   unlockTier: (tierId: string) => void

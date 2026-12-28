@@ -18,7 +18,7 @@ import {
 import { PORTFOLIO_DATA, type PortfolioDataset } from '../data/portfolioData'
 import { useDeviceState } from '../hooks/useDeviceState'
 import { fetchLivePortfolioDataset } from '../lib/supabasePortfolio'
-import { soundEngine } from '../utils/soundEngine'
+import { soundEngine, type BgmTrackId } from '../utils/soundEngine'
 import {
   FacilityContext,
   type ActiveDialogue,
@@ -26,6 +26,8 @@ import {
   type ActiveWorkEvent,
   type FacilityContextValue,
   type FacilityPhase,
+  type LaverneCommand,
+  type LaverneRemoteAction,
   type SfxKind,
 } from './facilityContextStore'
 
@@ -83,6 +85,8 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
   const [soundMuted, setSoundMuted] = useState<boolean>(() =>
     readStoredBoolean(STORAGE_KEYS.soundMuted, false),
   )
+  const [bgmTrack, setBgmTrack] = useState<BgmTrackId>('neutral')
+  const [bgmVolume, setBgmVolumeState] = useState<number>(0.35)
   const [instantView, setInstantView] = useState<boolean>(() => {
     const stored = readStoredBoolean(STORAGE_KEYS.instantView, false)
     if (stored) return true
@@ -99,6 +103,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
   const [activeWorkEvent, setActiveWorkEvent] = useState<ActiveWorkEvent | null>(null)
   const [activeOrdeal, setActiveOrdeal] = useState<ActiveOrdeal | null>(null)
   const [activeDialogue, setActiveDialogue] = useState<ActiveDialogue | null>(null)
+  const [laverneCommand, setLaverneCommand] = useState<LaverneCommand | null>(null)
   const [hasAutoOrdealFired, setHasAutoOrdealFired] = useState<boolean>(false)
 
   const bannerTimerRef = useRef<number | null>(null)
@@ -265,10 +270,35 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
     })
   }, [])
 
+  const selectBgmTrack = useCallback((track: BgmTrackId) => {
+    setBgmTrack(track)
+    if (!soundMutedRef.current) {
+      soundEngine.playClick()
+    }
+    soundEngine.selectTrack(track, soundMutedRef.current)
+  }, [])
+
+  const setBgmVolume = useCallback((vol: number) => {
+    const clamped = Math.max(0, Math.min(1, vol))
+    setBgmVolumeState(clamped)
+    soundEngine.setBgmVolume(clamped)
+  }, [])
+
+  const dispatchLaverneAction = useCallback((action: LaverneRemoteAction) => {
+    if (!soundMutedRef.current) {
+      soundEngine.playClick()
+    }
+    setLaverneCommand({
+      id: Date.now() + Math.random(),
+      action,
+    })
+  }, [])
+
   const startDay = useCallback(() => {
     if (!soundMutedRef.current) {
       soundEngine.playStartDay()
     }
+    setBgmTrack('neutral')
     soundEngine.startDayMusic(soundMutedRef.current)
     setPhase('hub')
 
@@ -292,6 +322,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
     }
     clearOrdealTimers()
     soundEngine.stopAllMusic()
+    setBgmTrack('neutral')
     activeOrdealRef.current = null
     setActiveOrdeal(null)
     setActiveWorkEvent(null)
@@ -352,6 +383,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
     if (!soundMutedRef.current) {
       soundEngine.playWorkResult('GOOD')
     }
+    setBgmTrack('neutral')
     soundEngine.exitOrdealMusic(soundMutedRef.current)
 
     setActiveOrdeal((prev) => {
@@ -391,6 +423,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       if (!soundMutedRef.current) {
         soundEngine.playOrdealAlert()
       }
+      setBgmTrack('ordeal')
       soundEngine.enterOrdealMusic(soundMutedRef.current)
 
       // Randomly select 1 of the 4 Dawn Ordeals (avoid repeating the immediately previous one)
@@ -439,6 +472,8 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       ...deviceState,
       phase,
       soundMuted,
+      bgmTrack,
+      bgmVolume,
       instantView,
       showSprite,
       portfolioData,
@@ -446,8 +481,11 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       activeWorkEvent,
       activeOrdeal,
       activeDialogue,
+      laverneCommand,
       hasAutoOrdealFired,
       toggleSoundMuted,
+      selectBgmTrack,
+      setBgmVolume,
       toggleInstantView,
       toggleShowSprite,
       startDay,
@@ -460,6 +498,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       dismissOrdealBanner,
       openAngelaBriefing,
       closeDialogue,
+      dispatchLaverneAction,
       playSfx,
       refreshPortfolioData,
     }),
@@ -467,6 +506,8 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       deviceState,
       phase,
       soundMuted,
+      bgmTrack,
+      bgmVolume,
       instantView,
       showSprite,
       portfolioData,
@@ -474,8 +515,11 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       activeWorkEvent,
       activeOrdeal,
       activeDialogue,
+      laverneCommand,
       hasAutoOrdealFired,
       toggleSoundMuted,
+      selectBgmTrack,
+      setBgmVolume,
       toggleInstantView,
       toggleShowSprite,
       startDay,
@@ -488,6 +532,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       dismissOrdealBanner,
       openAngelaBriefing,
       closeDialogue,
+      dispatchLaverneAction,
       playSfx,
       refreshPortfolioData,
     ],

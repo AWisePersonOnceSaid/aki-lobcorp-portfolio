@@ -18,6 +18,7 @@ import { LobCorpEmblem } from './LobCorpEmblem'
 export function TopHudBar() {
   const {
     soundMuted,
+    bgmTrack,
     instantView,
     showSprite,
     supportsLaverne,
@@ -34,6 +35,7 @@ export function TopHudBar() {
 
   const status = portfolioData.profile.status
   const isOrdealLive = activeOrdeal?.status === 'active'
+  const isWarningTrack = isOrdealLive || bgmTrack === 'ordeal'
 
   const statusClasses =
     status === 'OPEN'
@@ -170,7 +172,7 @@ export function TopHudBar() {
             className={`clip-chamfer-sm inline-flex cursor-pointer items-center gap-1.5 border px-2.5 py-1.5 font-mono text-[11px] font-semibold tracking-[0.1em] uppercase transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F4F39E] sm:px-3 ${
               soundMuted
                 ? 'border-[#E63946] bg-[#E63946]/15 text-[#E63946] hover:bg-[#E63946]/25'
-                : isOrdealLive
+                : isWarningTrack
                   ? 'border-[#E61E2A] bg-[#240B0E] text-[#FF5964] hover:border-[#F4F39E]'
                   : 'border-[#5C5B44] bg-[#161612] text-[#F4F39E] hover:border-[#F4F39E] hover:bg-[#1E1E18]'
             }`}
@@ -184,7 +186,7 @@ export function TopHudBar() {
               {soundMuted
                 ? 'SOUND: MUTED'
                 : phase === 'hub'
-                  ? isOrdealLive
+                  ? isWarningTrack
                     ? '♪ FIRST WARNING'
                     : '♪ NEUTRAL 01'
                   : 'SOUND: ON'}

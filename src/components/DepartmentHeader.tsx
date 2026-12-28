@@ -13,6 +13,7 @@ interface DepartmentHeaderProps {
     | 'hazard-green'
     | 'hazard-amber'
     | 'hazard-blue'
+    | 'hazard-red'
     | 'hazard-gold'
     | 'hazard-silver'
     | 'hazard-binah'
@@ -37,29 +38,29 @@ export function DepartmentHeader({
     <div className="mb-5">
       {/* Top hazard stripe + angled department tab */}
       <div className="flex flex-wrap items-end justify-between gap-2">
-        <div className="flex min-w-0 flex-1 items-end">
+        <div className="flex min-w-0 items-end">
           <div
-            className={`h-5 w-24 shrink-0 border border-b-0 sm:w-40 ${hazardClass}`}
+            className={`h-5 w-14 shrink-0 border border-b-0 sm:w-20 ${hazardClass}`}
             style={{ borderColor: accentColor }}
           />
           <div
-            className="clip-dept-tab -ml-2 px-5 py-1.5 font-display text-lg font-bold tracking-[0.12em] text-[#0A0A0A] uppercase sm:px-7 sm:text-xl"
+            className="clip-dept-tab -ml-2 whitespace-nowrap px-4 py-1.5 font-display text-base font-bold tracking-[0.1em] text-[#0A0A0A] uppercase sm:px-6 sm:text-lg"
             style={{ backgroundColor: accentColor }}
           >
             {teamName}
           </div>
         </div>
 
-        <div className="flex items-center gap-2 font-mono text-[10px] tracking-[0.14em] uppercase">
+        <div className="flex shrink-0 items-center gap-2 pb-0.5 font-mono text-[10px] tracking-[0.12em] uppercase">
           {rightBadge && (
             <span
-              className="border px-2 py-0.5 font-bold"
+              className="whitespace-nowrap border px-2 py-0.5 font-bold"
               style={{ borderColor: accentColor, color: accentColor }}
             >
               {rightBadge}
             </span>
           )}
-          <span className="text-[#87865B]">{code}</span>
+          <span className="hidden text-[#87865B] sm:inline">{code}</span>
         </div>
       </div>
 

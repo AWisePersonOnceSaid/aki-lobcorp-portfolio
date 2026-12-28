@@ -139,7 +139,7 @@ export function ControlTeamSection({ onJump }: ControlTeamSectionProps) {
                   type="button"
                   onClick={() => {
                     playSfx('click')
-                    onJump('training')
+                    onJump('extraction')
                   }}
                   className="clip-chamfer-sm inline-flex cursor-pointer items-center gap-1.5 border border-[#5C5B44] bg-[#161612] px-4 py-2 font-mono text-xs font-semibold tracking-[0.1em] text-[#F4F39E] uppercase transition-colors hover:border-[#F4F39E]"
                 >

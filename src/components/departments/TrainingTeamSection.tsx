@@ -1,24 +1,74 @@
 import { useState } from 'react'
-import { Check, Copy, ExternalLink, MessageSquare, Share2 } from 'lucide-react'
+import { ArrowDownRight, Check, ClipboardList, Copy, MessageSquare, Palette, Sparkles } from 'lucide-react'
 import { useFacility } from '../../context/useFacility'
-import { LOBCORP_ASSETS } from '../../data/portfolioData'
+import { LOBCORP_ASSETS, type DepartmentId } from '../../data/portfolioData'
 import { DepartmentHeader } from '../DepartmentHeader'
+
+interface TrainingTeamSectionProps {
+  onJump: (id: DepartmentId) => void
+}
+
+interface OrderStep {
+  step: string
+  title: string
+  detail: string
+  accent: string
+  icon: typeof ClipboardList
+}
+
+const ORDER_STEPS: OrderStep[] = [
+  {
+    step: '01',
+    title: 'Check TOS & Prices',
+    detail:
+      'Review Safety Team (Netzach) Will/Won’t Draw rules and inspect Information Team (Yesod) containment tiers.',
+    accent: '#35C97B',
+    icon: ClipboardList,
+  },
+  {
+    step: '02',
+    title: 'DM afraid_tostart on Discord with Character Refs',
+    detail:
+      'Send clear character references, desired tier (ZAYIN–WAW), pose/expression notes, and any background request.',
+    accent: '#E68430',
+    icon: MessageSquare,
+  },
+  {
+    step: '03',
+    title: 'Approve Rough Sketch & Pay via Robux or Discord Nitro',
+    detail:
+      'Once Aki sends the rough sketch and you approve it, submit payment via Robux Gamepass or Discord Nitro.',
+    accent: '#F4F39E',
+    icon: Palette,
+  },
+  {
+    step: '04',
+    title: 'Receive Finished Art!',
+    detail:
+      'Get your completed high-res artwork or tweened loop. Remember to credit Sxtx_Sat0 whenever you post it!',
+    accent: '#38A8F5',
+    icon: Sparkles,
+  },
+]
 
 /**
  * TRAINING TEAM (Hod — Lower Asiyah Right Branch)
- * Contact & Social Links (Discord copy-to-clipboard, X, TikTok, Facebook)
- * paired symmetrically beside Safety Team (Netzach) in Lower Asiyah.
+ * Clean 4-step "How to Order" quick guide paired symmetrically beside
+ * Safety Team (Netzach — TOS) in Lower Asiyah.
  */
-export function TrainingTeamSection() {
+export function TrainingTeamSection({ onJump }: TrainingTeamSectionProps) {
   const { portfolioData, playSfx } = useFacility()
-  const [copiedId, setCopiedId] = useState<string | null>(null)
+  const [copiedDiscord, setCopiedDiscord] = useState(false)
 
-  const handleCopy = async (id: string, value: string) => {
+  const discordSocial = portfolioData.socials.find((s) => Boolean(s.copyValue))
+  const discordHandle = discordSocial?.copyValue ?? 'afraid_tostart'
+
+  const handleCopyDiscord = async () => {
     try {
-      await navigator.clipboard.writeText(value)
+      await navigator.clipboard.writeText(discordHandle)
     } catch {
       const textarea = document.createElement('textarea')
-      textarea.value = value
+      textarea.value = discordHandle
       textarea.style.position = 'fixed'
       textarea.style.opacity = '0'
       document.body.appendChild(textarea)
@@ -32,10 +82,8 @@ export function TrainingTeamSection() {
     }
 
     playSfx('copySuccess')
-    setCopiedId(id)
-    window.setTimeout(() => {
-      setCopiedId((current) => (current === id ? null : current))
-    }, 2200)
+    setCopiedDiscord(true)
+    window.setTimeout(() => setCopiedDiscord(false), 2200)
   }
 
   return (
@@ -49,113 +97,94 @@ export function TrainingTeamSection() {
         code="ASIYAH-EAST // RIGHT BRANCH"
         teamName="TRAINING TEAM"
         sephirahName="HOD"
-        subtitle="Commission Order Dispatch, Direct Contact & Social Channels"
+        subtitle="4-Step Commission Intake Protocol — How to Order"
         portraitSrc={LOBCORP_ASSETS.portraits.hod}
         accentColor="#E68430"
         hazardClass="hazard-amber"
-        rightBadge="DIRECT ORDER"
+        rightBadge="HOW TO ORDER"
       />
 
       <h2 id="training-team-heading" className="sr-only">
-        Training Team — Contact and Order Links
+        Training Team — How to Order Guide
       </h2>
 
-      {/* Contact Cards Balanced 2-Column Grid inside Right Asiyah Branch */}
-      <div className="grid flex-1 grid-cols-1 gap-3.5 sm:grid-cols-2">
-        {portfolioData.socials.map((social) => {
-          const isDiscord = Boolean(social.copyValue)
-          const isCopied = copiedId === social.id
+      <div className="terminal-panel relative flex flex-1 flex-col justify-between gap-4 p-4 sm:p-5">
+        <span className="pointer-events-none absolute -top-0.5 -left-0.5 h-3.5 w-3.5 border-t-2 border-l-2 border-[#E68430]" />
+        <span className="pointer-events-none absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 border-b-2 border-r-2 border-[#F4F39E]" />
 
-          if (isDiscord && social.copyValue) {
+        {/* 4-Step Vertical Sequence */}
+        <ol className="flex flex-1 flex-col justify-between gap-3">
+          {ORDER_STEPS.map((item) => {
+            const Icon = item.icon
             return (
-              <div
-                key={social.id}
-                id="contact-card-discord"
-                className="relative flex flex-col justify-between border-2 border-[#E68430] bg-[#16120D] p-4 shadow-[0_0_28px_rgba(230,132,48,0.16)] sm:col-span-2"
+              <li
+                key={item.step}
+                className="flex items-start gap-3 border border-[#36281A] bg-[#120E0A] p-3.5 transition-colors hover:border-[#E68430]/75"
               >
-                <div>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 font-mono text-xs font-bold tracking-[0.12em] text-[#E68430] uppercase">
-                      <MessageSquare className="h-4 w-4" />
-                      {social.platform}
-                    </span>
-                    {social.badge && (
-                      <span className="inline-block whitespace-nowrap bg-[#2AE384] px-2 py-0.5 font-mono text-[10px] font-bold tracking-[0.08em] text-[#0A0A0A] uppercase">
-                        {social.badge}
-                      </span>
-                    )}
-                  </div>
+                <div
+                  className="flex h-9 w-9 shrink-0 flex-col items-center justify-center border font-mono text-xs font-bold"
+                  style={{
+                    borderColor: item.accent,
+                    color: item.accent,
+                    backgroundColor: '#0A0907',
+                  }}
+                >
+                  <span>{item.step}</span>
+                </div>
 
-                  <div className="mt-3 font-display text-2xl font-bold tracking-[0.06em] text-[#F4F39E]">
-                    {social.handle}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <Icon className="h-3.5 w-3.5 shrink-0" style={{ color: item.accent }} />
+                    <h3 className="font-display text-base font-bold tracking-[0.06em] text-[#F4F39E] uppercase">
+                      {item.title}
+                    </h3>
                   </div>
-                  <p className="mt-1.5 font-mono text-[11px] leading-relaxed text-[#C6C58B]">
-                    {social.note}
+                  <p className="mt-1 font-mono text-[11px] leading-relaxed text-[#C9C697]">
+                    {item.detail}
                   </p>
                 </div>
-
-                <button
-                  id="copy-discord-button"
-                  type="button"
-                  onClick={() => handleCopy(social.id, social.copyValue!)}
-                  className={`clip-chamfer-sm mt-4 inline-flex w-full cursor-pointer items-center justify-center gap-2 px-3.5 py-2.5 font-mono text-xs font-bold tracking-[0.12em] uppercase transition-colors ${
-                    isCopied
-                      ? 'bg-[#2AE384] text-[#0A0A0A]'
-                      : 'bg-[#F4F39E] text-[#0A0A0A] hover:bg-[#E68430]'
-                  }`}
-                >
-                  {isCopied ? (
-                    <>
-                      <Check className="h-4 w-4 stroke-[2.5]" />
-                      <span>COPIED: {social.copyValue}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5" />
-                      <span>COPY USERNAME</span>
-                    </>
-                  )}
-                </button>
-              </div>
+              </li>
             )
-          }
+          })}
+        </ol>
 
-          return (
-            <a
-              key={social.id}
-              id={`contact-card-${social.id}`}
-              href={social.url ?? '#'}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => playSfx('click')}
-              className="group flex flex-col justify-between border border-[#38382C] bg-[#11110E] p-4 transition-colors hover:border-[#E68430] hover:bg-[#171510] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E68430]"
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <span
-                    className="inline-flex items-center gap-1.5 font-mono text-xs font-bold tracking-[0.12em] uppercase"
-                    style={{ color: social.accent }}
-                  >
-                    <Share2 className="h-3.5 w-3.5" />
-                    {social.platform}
-                  </span>
-                  <ExternalLink className="h-3.5 w-3.5 text-[#87865B] transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#F4F39E]" />
-                </div>
+        {/* Bottom Quick Action Bar */}
+        <div className="flex flex-col gap-2.5 border-t border-[#36281A] pt-3.5 sm:flex-row">
+          <button
+            id="training-copy-discord-btn"
+            type="button"
+            onClick={() => void handleCopyDiscord()}
+            className={`clip-chamfer-sm inline-flex flex-1 cursor-pointer items-center justify-center gap-2 px-3.5 py-2.5 font-mono text-xs font-bold tracking-[0.1em] uppercase transition-colors ${
+              copiedDiscord
+                ? 'bg-[#2AE384] text-[#0A0A0A]'
+                : 'bg-[#E68430] text-[#0A0A0A] hover:bg-[#F4F39E]'
+            }`}
+          >
+            {copiedDiscord ? (
+              <>
+                <Check className="h-4 w-4 stroke-[2.5]" />
+                <span>COPIED: {discordHandle}</span>
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5" />
+                <span>COPY DISCORD ({discordHandle})</span>
+              </>
+            )}
+          </button>
 
-                <div className="mt-3 font-display text-2xl font-bold tracking-[0.06em] text-[#F4F39E]">
-                  {social.handle}
-                </div>
-                <p className="mt-1.5 font-mono text-[11px] leading-relaxed text-[#A9A86D]">
-                  {social.note}
-                </p>
-              </div>
-
-              <div className="mt-4 border-t border-[#2A2A22] pt-2.5 font-mono text-[10px] font-bold tracking-[0.14em] text-[#C8C794] uppercase group-hover:text-[#E68430]">
-                OPEN CHANNEL →
-              </div>
-            </a>
-          )
-        })}
+          <button
+            type="button"
+            onClick={() => {
+              playSfx('click')
+              onJump('extraction')
+            }}
+            className="clip-chamfer-sm inline-flex cursor-pointer items-center justify-center gap-1.5 border border-[#5C462A] bg-[#16120C] px-3.5 py-2.5 font-mono text-[11px] font-bold tracking-[0.1em] text-[#F4F39E] uppercase transition-colors hover:border-[#D4AF37] hover:text-[#D4AF37]"
+          >
+            <span>ALL SOCIALS</span>
+            <ArrowDownRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
     </section>
   )

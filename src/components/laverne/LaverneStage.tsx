@@ -197,6 +197,7 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
     activeWorkEvent,
     activeOrdeal,
     activeDialogue,
+    laverneCommand,
     triggerOrdeal,
     suppressOrdeal,
     playSfx,
@@ -448,6 +449,42 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
     }, 0)
     return () => window.clearTimeout(timer)
   }, [activeWorkEvent, portfolioData.laverneDialogues.work, speakLine])
+
+  // React to remote Welfare Team Control Deck commands ([Talk] / [Dance])
+  const lastCommandIdRef = useRef<number>(0)
+  useEffect(() => {
+    if (!laverneCommand) return
+    if (laverneCommand.id === lastCommandIdRef.current) return
+    lastCommandIdRef.current = laverneCommand.id
+
+    const sim = simRef.current
+    const nowSec = performance.now() / 1000
+
+    if (laverneCommand.action === 'talk') {
+      if (sim.state === 'DANCE') {
+        sim.danceHoldUntil = 0
+      }
+      const line = pickRandom(portfolioData.laverneDialogues.idleClick, sim.lastLine)
+      const timer = window.setTimeout(() => {
+        speakLine('AGENT LAVERNE', line, 4.8)
+      }, 0)
+      return () => window.clearTimeout(timer)
+    }
+
+    if (laverneCommand.action === 'dance') {
+      const timer = window.setTimeout(() => {
+        if (sim.state === 'DANCE') {
+          sim.danceHoldUntil = 0
+          sim.state = 'IDLE'
+        } else if (!sim.isDragging && (!sim.enemy || sim.enemy.dead)) {
+          sim.danceHoldUntil = nowSec + 10
+          sim.state = 'DANCE'
+          setSpeech(null)
+        }
+      }, 0)
+      return () => window.clearTimeout(timer)
+    }
+  }, [laverneCommand, portfolioData.laverneDialogues.idleClick, speakLine])
 
   // React to `activeOrdeal` -> spawn the selected Dawn Ordeal (strictly 1 at a time!)
   useEffect(() => {

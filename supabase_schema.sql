@@ -21,8 +21,21 @@ create table if not exists public.site_settings (
   wont_draw jsonb not null default '[]'::jsonb,
   tos_rules jsonb not null default '[]'::jsonb,
   socials jsonb not null default '[]'::jsonb,
+  commission_slots jsonb not null default '[
+    {"slot":1,"label":"Slot 1","status":"OPEN","note":"Available — DM on Discord!"},
+    {"slot":2,"label":"Slot 2","status":"OPEN","note":"Available — DM on Discord!"},
+    {"slot":3,"label":"Slot 3","status":"OPEN","note":"Available — DM on Discord!"}
+  ]'::jsonb,
   updated_at timestamptz not null default now()
 );
+
+-- Safe migration if site_settings already exists
+alter table public.site_settings
+  add column if not exists commission_slots jsonb not null default '[
+    {"slot":1,"label":"Slot 1","status":"OPEN","note":"Available — DM on Discord!"},
+    {"slot":2,"label":"Slot 2","status":"OPEN","note":"Available — DM on Discord!"},
+    {"slot":3,"label":"Slot 3","status":"OPEN","note":"Available — DM on Discord!"}
+  ]'::jsonb;
 
 -- Commission pricing tiers (ZAYIN / TETH / HE / WAW / ALEPH Containment Units)
 create table if not exists public.pricing_tiers (
