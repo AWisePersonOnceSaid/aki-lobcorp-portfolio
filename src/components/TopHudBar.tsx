@@ -2,6 +2,7 @@ import {
   AlertOctagon,
   Eye,
   EyeOff,
+  Leaf,
   MessageSquareText,
   ShieldCheck,
   Volume2,
@@ -12,18 +13,21 @@ import { useFacility } from '../context/useFacility'
 import { LobCorpEmblem } from './LobCorpEmblem'
 
 /**
- * Global top industrial HUD bar pinned across both Loading Screen and Facility Hub.
- * Hosts ANGELA BRIEFING, TRIGGER/SUPPRESS ORDEAL, Sprite Visibility Toggle, Sound Mute, and Instant View.
+ * Global top industrial HUD bar pinned across the Facility Hub.
+ * Hosts ANGELA BRIEFING, TRIGGER/SUPPRESS ORDEAL, Sprite Visibility Toggle,
+ * Plain Mode indicator, Sound Mute, and Instant View.
  */
 export function TopHudBar() {
   const {
     soundMuted,
     bgmTrack,
     instantView,
+    plainMode,
     showSprite,
     supportsLaverne,
     toggleSoundMuted,
     toggleInstantView,
+    togglePlainMode,
     toggleShowSprite,
     phase,
     portfolioData,
@@ -66,17 +70,34 @@ export function TopHudBar() {
             </div>
             <div className="hidden font-mono text-[10px] tracking-[0.14em] text-[#87865B] uppercase lg:block">
               DAY 01 // SECTOR:{' '}
-              {phase === 'loading'
-                ? 'BOOT TERMINAL'
-                : isOrdealLive
-                  ? 'ORDEAL IN PROGRESS'
-                  : 'FACILITY HUB'}
+              {plainMode
+                ? 'PLAIN PORTFOLIO MODE'
+                : phase === 'loading'
+                  ? 'TITLE TERMINAL'
+                  : isOrdealLive
+                    ? 'ORDEAL IN PROGRESS'
+                    : 'FACILITY HUB'}
             </div>
           </div>
         </div>
 
         {/* Right: Global Controls */}
         <nav aria-label="Facility HUD Controls" className="flex items-center gap-1.5 sm:gap-2">
+          {/* PLAIN MODE quick exit pill when active */}
+          {phase === 'hub' && plainMode && (
+            <button
+              id="hud-plain-mode-pill"
+              type="button"
+              onClick={togglePlainMode}
+              title="Plain Portfolio Mode is ON — click to restore full interactive Lobotomy Corp mode"
+              className="clip-chamfer-sm inline-flex cursor-pointer items-center gap-1.5 border border-[#35C97B] bg-[#35C97B]/18 px-2.5 py-1.5 font-mono text-[11px] font-bold tracking-[0.08em] text-[#35C97B] uppercase transition-colors hover:bg-[#35C97B] hover:text-[#0A0A0A] sm:px-3"
+            >
+              <Leaf className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden xl:inline">PLAIN MODE: ON</span>
+              <span className="xl:hidden">PLAIN</span>
+            </button>
+          )}
+
           {/* ANGELA BRIEFING button (shown in Hub phase) */}
           {phase === 'hub' && (
             <button
@@ -96,8 +117,8 @@ export function TopHudBar() {
             </button>
           )}
 
-          {/* TRIGGER ORDEAL / ORDEAL LOCKED button (strictly one Ordeal at a time) */}
-          {phase === 'hub' && (
+          {/* TRIGGER ORDEAL / ORDEAL LOCKED button (hidden in Plain Mode) */}
+          {phase === 'hub' && !plainMode && (
             <button
               id="hud-trigger-ordeal"
               type="button"
@@ -132,8 +153,8 @@ export function TopHudBar() {
             </button>
           )}
 
-          {/* Sprite Visibility Toggle (Desktop & Tablet only, where Laverne is enabled) */}
-          {phase === 'hub' && supportsLaverne && (
+          {/* Sprite Visibility Toggle (Desktop & Tablet only, hidden in Plain Mode) */}
+          {phase === 'hub' && supportsLaverne && !plainMode && (
             <button
               id="hud-sprite-toggle"
               type="button"

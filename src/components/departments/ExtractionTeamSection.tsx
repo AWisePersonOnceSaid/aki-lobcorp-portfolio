@@ -3,6 +3,7 @@ import { Check, Copy, ExternalLink, MessageSquare, Share2 } from 'lucide-react'
 import { useFacility } from '../../context/useFacility'
 import { LOBCORP_ASSETS } from '../../data/portfolioData'
 import { DepartmentHeader } from '../DepartmentHeader'
+import { DepartmentRoomBackdrop } from '../DepartmentRoomBackdrop'
 
 /**
  * EXTRACTION TEAM (Binah — Atziluth Bottom Layer, Black & Gold `#D4AF37`)
@@ -44,8 +45,9 @@ export function ExtractionTeamSection() {
       id="dept-extraction"
       data-department="extraction"
       aria-labelledby="extraction-team-heading"
-      className="scroll-mt-32"
+      className="dept-room-frame relative isolate scroll-mt-32 overflow-hidden border border-[#D4AF37]/28 p-3 sm:p-4"
     >
+      <DepartmentRoomBackdrop department="extraction" accent="#D4AF37" />
       <DepartmentHeader
         code="ATZILUTH-DEPTHS // EXTRACTION"
         teamName="EXTRACTION TEAM"

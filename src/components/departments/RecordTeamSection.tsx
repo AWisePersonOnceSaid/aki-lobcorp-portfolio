@@ -1,5 +1,6 @@
 import { LOBCORP_ASSETS } from '../../data/portfolioData'
 import { DepartmentHeader } from '../DepartmentHeader'
+import { DepartmentRoomBackdrop } from '../DepartmentRoomBackdrop'
 import { FeedbackBulletinPanel } from './FeedbackBulletinPanel'
 
 /**
@@ -12,8 +13,9 @@ export function RecordTeamSection() {
       id="dept-record"
       data-department="record"
       aria-labelledby="record-team-heading"
-      className="scroll-mt-32"
+      className="dept-room-frame relative isolate scroll-mt-32 overflow-hidden border border-[#CBD5E1]/22 p-3 sm:p-4"
     >
+      <DepartmentRoomBackdrop department="record" accent="#CBD5E1" />
       <DepartmentHeader
         code="ATZILUTH-UPPER // RECORD"
         teamName="RECORD TEAM"

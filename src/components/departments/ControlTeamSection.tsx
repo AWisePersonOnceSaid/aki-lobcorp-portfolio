@@ -4,6 +4,7 @@ import { useFacility } from '../../context/useFacility'
 import { LOBCORP_ASSETS, type DepartmentId } from '../../data/portfolioData'
 import { assetUrl } from '../../utils/assetUrl'
 import { DepartmentHeader } from '../DepartmentHeader'
+import { DepartmentRoomBackdrop } from '../DepartmentRoomBackdrop'
 import { LaverneCompositePreview } from '../LaverneCompositePreview'
 
 interface ControlTeamSectionProps {
@@ -54,8 +55,9 @@ export function ControlTeamSection({ onJump }: ControlTeamSectionProps) {
       id="dept-control"
       data-department="control"
       aria-labelledby="control-team-heading"
-      className="scroll-mt-32"
+      className="dept-room-frame relative isolate scroll-mt-32 overflow-hidden border border-[#F4F39E]/22 p-3 sm:p-4"
     >
+      <DepartmentRoomBackdrop department="control" accent="#F4F39E" />
       <DepartmentHeader
         code="DEPT-01 // ASIYAH-UPPER"
         teamName="CONTROL TEAM"

@@ -1,5 +1,6 @@
 import { LOBCORP_ASSETS } from '../../data/portfolioData'
 import { DepartmentHeader } from '../DepartmentHeader'
+import { DepartmentRoomBackdrop } from '../DepartmentRoomBackdrop'
 import { AnonymousDoodlePad } from './AnonymousDoodlePad'
 
 /**
@@ -13,8 +14,9 @@ export function DisciplinaryTeamSection() {
       id="dept-disciplinary"
       data-department="disciplinary"
       aria-labelledby="disciplinary-team-heading"
-      className="flex h-full scroll-mt-32 flex-col"
+      className="dept-room-frame relative isolate flex h-full scroll-mt-32 flex-col overflow-hidden border border-[#E63946]/25 p-3 sm:p-4"
     >
+      <DepartmentRoomBackdrop department="disciplinary" accent="#E63946" />
       <DepartmentHeader
         code="BRIAH-EAST // RIGHT BRANCH"
         teamName="DISCIPLINARY TEAM"

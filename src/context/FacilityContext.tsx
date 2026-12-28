@@ -34,6 +34,7 @@ import {
 const STORAGE_KEYS = {
   soundMuted: 'aki-lobcorp-sound-muted',
   instantView: 'aki-lobcorp-instant-view',
+  plainMode: 'aki-lobcorp-plain-mode',
   showSprite: 'aki-lobcorp-show-sprite',
   welcomeSeen: 'aki-lobcorp-welcome-seen',
 } as const
@@ -95,6 +96,9 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
     }
     return false
   })
+  const [plainMode, setPlainModeState] = useState<boolean>(() =>
+    readStoredBoolean(STORAGE_KEYS.plainMode, false),
+  )
   const [showSprite, setShowSprite] = useState<boolean>(() =>
     readStoredBoolean(STORAGE_KEYS.showSprite, true),
   )
@@ -114,6 +118,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
   const lastOrdealTypeRef = useRef<DawnOrdealType | null>(null)
   const soundMutedRef = useRef<boolean>(soundMuted)
   const instantViewRef = useRef<boolean>(instantView)
+  const plainModeRef = useRef<boolean>(plainMode)
 
   const refreshPortfolioData = useCallback(async () => {
     const live = await fetchLivePortfolioDataset()
@@ -157,6 +162,16 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       // ignore storage errors
     }
   }, [instantView])
+
+  useEffect(() => {
+    plainModeRef.current = plainMode
+    document.documentElement.dataset.plainMode = plainMode ? 'true' : 'false'
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.plainMode, String(plainMode))
+    } catch {
+      // ignore storage errors
+    }
+  }, [plainMode])
 
   useEffect(() => {
     soundMutedRef.current = soundMuted
@@ -294,7 +309,33 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
     })
   }, [])
 
+  const setPlainMode = useCallback(
+    (enabled: boolean) => {
+      plainModeRef.current = enabled
+      setPlainModeState(enabled)
+      if (!soundMutedRef.current) {
+        soundEngine.playToggle(enabled)
+      }
+      if (enabled) {
+        clearOrdealTimers()
+        if (activeOrdealRef.current) {
+          activeOrdealRef.current = null
+          setActiveOrdeal(null)
+          setBgmTrack('neutral')
+          soundEngine.exitOrdealMusic(soundMutedRef.current)
+        }
+      }
+    },
+    [clearOrdealTimers],
+  )
+
+  const togglePlainMode = useCallback(() => {
+    setPlainMode(!plainModeRef.current)
+  }, [setPlainMode])
+
   const startDay = useCallback(() => {
+    plainModeRef.current = false
+    setPlainModeState(false)
     if (!soundMutedRef.current) {
       soundEngine.playStartDay()
     }
@@ -315,6 +356,21 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       })
     }
   }, [])
+
+  const enterPlainPortfolio = useCallback(() => {
+    plainModeRef.current = true
+    setPlainModeState(true)
+    clearOrdealTimers()
+    activeOrdealRef.current = null
+    setActiveOrdeal(null)
+    setActiveDialogue(null)
+    if (!soundMutedRef.current) {
+      soundEngine.playClick()
+    }
+    soundEngine.stopAllMusic()
+    setBgmTrack('neutral')
+    setPhase('hub')
+  }, [clearOrdealTimers])
 
   const rebootFacility = useCallback(() => {
     if (!soundMutedRef.current) {
@@ -407,6 +463,11 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
 
   const triggerOrdeal = useCallback(
     (source: 'auto' | 'manual' = 'manual') => {
+      // Plain Portfolio Mode completely disables Ordeals
+      if (plainModeRef.current) {
+        return
+      }
+
       // STRICT LOCK: Never allow overlapping Ordeals while one is active or finishing suppression
       if (activeOrdealRef.current !== null) {
         return
@@ -475,6 +536,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       bgmTrack,
       bgmVolume,
       instantView,
+      plainMode,
       showSprite,
       portfolioData,
       unlockedTiers,
@@ -487,8 +549,11 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       selectBgmTrack,
       setBgmVolume,
       toggleInstantView,
+      setPlainMode,
+      togglePlainMode,
       toggleShowSprite,
       startDay,
+      enterPlainPortfolio,
       rebootFacility,
       unlockTier,
       startWorkEvent,
@@ -509,6 +574,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       bgmTrack,
       bgmVolume,
       instantView,
+      plainMode,
       showSprite,
       portfolioData,
       unlockedTiers,
@@ -521,8 +587,11 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       selectBgmTrack,
       setBgmVolume,
       toggleInstantView,
+      setPlainMode,
+      togglePlainMode,
       toggleShowSprite,
       startDay,
+      enterPlainPortfolio,
       rebootFacility,
       unlockTier,
       startWorkEvent,

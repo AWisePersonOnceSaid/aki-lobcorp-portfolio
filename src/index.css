@@ -132,6 +132,22 @@
   );
 }
 
+.hazard-orange {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    #ff7a22 0px,
+    #ff7a22 10px,
+    #1c0d04 10px,
+    #1c0d04 20px
+  );
+}
+
+/* Real department room frame: lets the extracted game room interior breathe subtly behind cards */
+.dept-room-frame .terminal-panel {
+  background: rgba(12, 12, 10, 0.82);
+  backdrop-filter: blur(2px);
+}
+
 .hazard-gold {
   background-image: repeating-linear-gradient(
     -45deg,
@@ -543,7 +559,77 @@
 }
 
 /* ============================================================
-   INSTANT VIEW / SKIP ANIMATIONS MODE
+   LOBOTOMY CORP TITLE SCREEN INTRO ANIMATIONS
+   ============================================================ */
+@keyframes title-branch-sweep {
+  0% {
+    clip-path: polygon(0% 100%, 0% 100%, 0% 100%, 0% 100%);
+    opacity: 0.25;
+  }
+  25% {
+    clip-path: polygon(0% 52%, 48% 58%, 40% 100%, 0% 100%);
+    opacity: 1;
+  }
+  100% {
+    clip-path: polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%);
+    opacity: 1;
+  }
+}
+
+@keyframes title-sky-reveal {
+  0% {
+    opacity: 0;
+    transform: translate3d(24px, -24px, 0) scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes title-logo-slide {
+  0% {
+    opacity: 0;
+    transform: translate3d(-44px, 8px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes title-menu-fade {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-title-branch {
+  animation: title-branch-sweep 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-title-sky {
+  opacity: 0;
+  animation: title-sky-reveal 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.45s forwards;
+}
+
+.animate-title-logo {
+  opacity: 0;
+  animation: title-logo-slide 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.4s forwards;
+}
+
+.animate-title-menu {
+  opacity: 0;
+  animation: title-menu-fade 0.65s ease-out 0.72s forwards;
+}
+
+/* ============================================================
+   INSTANT VIEW & PLAIN PORTFOLIO MODE (LOW STIMULATION)
    ============================================================ */
 html[data-instant-view="true"] *,
 html[data-instant-view="true"] *::before,
@@ -554,8 +640,16 @@ html[data-instant-view="true"] *::after {
   scroll-behavior: auto !important;
 }
 
-html[data-instant-view="true"] .animate-scan-sweep {
+html[data-instant-view="true"] .animate-scan-sweep,
+html[data-plain-mode="true"] .animate-scan-sweep,
+html[data-plain-mode="true"] .crt-scanlines {
   display: none !important;
+}
+
+html[data-plain-mode="true"] .hazard-scroll,
+html[data-plain-mode="true"] .animate-ordeal-glitch,
+html[data-plain-mode="true"] .animate-circuit-pulse {
+  animation: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -567,7 +661,13 @@ html[data-instant-view="true"] .animate-scan-sweep {
   .animate-arrow-pulse,
   .animate-scan-sweep,
   .animate-ordeal-glitch,
-  .animate-circuit-pulse {
+  .animate-circuit-pulse,
+  .animate-title-branch,
+  .animate-title-sky,
+  .animate-title-logo,
+  .animate-title-menu {
     animation: none !important;
+    opacity: 1 !important;
+    clip-path: none !important;
   }
 }

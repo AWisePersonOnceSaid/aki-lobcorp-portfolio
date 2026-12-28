@@ -2,12 +2,13 @@ import { useState } from 'react'
 import {
   AlertOctagon,
   ArrowDownRight,
-  Disc3,
   Eye,
+  Leaf,
   ListChecks,
   MessageCircle,
   Music,
   ShieldCheck,
+  Sliders,
   Sparkles,
   Volume2,
   VolumeX,
@@ -19,6 +20,7 @@ import {
   type DepartmentId,
 } from '../../data/portfolioData'
 import { DepartmentHeader } from '../DepartmentHeader'
+import { DepartmentRoomBackdrop } from '../DepartmentRoomBackdrop'
 import { LaverneCompositePreview } from '../LaverneCompositePreview'
 
 interface WelfareTeamSectionProps {
@@ -61,7 +63,8 @@ const SLOT_STATUS_STYLE: Record<
  * WELFARE TEAM (Chesed — Lower Briah Left Branch, Blue `#3B82F6`)
  * 2-mode toggle panel:
  *   Mode 1: [ QUEUE & SLOTS ] — live Supabase `commission_slots` tracker
- *   Mode 2: [ JUKEBOX & LAVERNE ] — BGM switcher, volume/mute, Laverne OC profile & direct triggers
+ *   Mode 2: [ ADVANCED SETTINGS & JUKEBOX ] — Plain Portfolio Mode (Low Stimulation) toggle,
+ *           BGM switcher, volume/mute, Laverne OC profile & direct triggers
  */
 export function WelfareTeamSection({ onJump }: WelfareTeamSectionProps) {
   const {
@@ -69,12 +72,14 @@ export function WelfareTeamSection({ onJump }: WelfareTeamSectionProps) {
     bgmTrack,
     bgmVolume,
     soundMuted,
+    plainMode,
     supportsLaverne,
     showSprite,
     activeOrdeal,
     selectBgmTrack,
     setBgmVolume,
     toggleSoundMuted,
+    togglePlainMode,
     toggleShowSprite,
     dispatchLaverneAction,
     triggerOrdeal,
@@ -100,24 +105,32 @@ export function WelfareTeamSection({ onJump }: WelfareTeamSectionProps) {
       id="dept-welfare"
       data-department="welfare"
       aria-labelledby="welfare-team-heading"
-      className="flex h-full scroll-mt-32 flex-col"
+      className="dept-room-frame relative isolate flex h-full scroll-mt-32 flex-col overflow-hidden border border-[#3B82F6]/28 p-3 sm:p-4"
     >
+      <DepartmentRoomBackdrop department="welfare" accent="#3B82F6" />
+
       <DepartmentHeader
         code="BRIAH-WEST // LEFT BRANCH"
         teamName="WELFARE TEAM"
         sephirahName="CHESED"
-        subtitle="Live Commission Queue & Facility Jukebox / Laverne Control Deck"
+        subtitle="Live Commission Queue & Advanced Settings / Jukebox Control Deck"
         portraitSrc={LOBCORP_ASSETS.portraits.chesed}
         accentColor="#3B82F6"
         hazardClass="hazard-blue"
-        rightBadge={mode === 'queue' ? `${openCount}/${slots.length} OPEN` : 'JUKEBOX DECK'}
+        rightBadge={
+          mode === 'queue'
+            ? `${openCount}/${slots.length} OPEN`
+            : plainMode
+              ? 'PLAIN MODE ON'
+              : 'SETTINGS & BGM'
+        }
       />
 
       <h2 id="welfare-team-heading" className="sr-only">
-        Welfare Team — Commission Queue, Facility Jukebox and Agent Laverne Controls
+        Welfare Team — Commission Queue, Advanced Settings, Facility Jukebox and Agent Laverne Controls
       </h2>
 
-      <div className="terminal-panel relative flex flex-1 flex-col border-2 border-[#3B82F6]/70 bg-[#0A0E17]/95 shadow-[0_0_32px_rgba(59,130,246,0.14)]">
+      <div className="terminal-panel relative flex flex-1 flex-col border-2 border-[#3B82F6]/70 bg-[#0A0E17]/88 shadow-[0_0_32px_rgba(59,130,246,0.14)]">
         <span className="pointer-events-none absolute -top-0.5 -left-0.5 h-3.5 w-3.5 border-t-2 border-l-2 border-[#3B82F6]" />
         <span className="pointer-events-none absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 border-b-2 border-r-2 border-[#60A5FA]" />
 
@@ -133,7 +146,7 @@ export function WelfareTeamSection({ onJump }: WelfareTeamSectionProps) {
             role="tab"
             aria-selected={mode === 'queue'}
             onClick={() => switchMode('queue')}
-            className={`clip-chamfer-sm inline-flex cursor-pointer items-center justify-center gap-2 border px-3 py-2.5 font-mono text-[11px] font-bold tracking-[0.1em] uppercase transition-colors ${
+            className={`clip-chamfer-sm inline-flex cursor-pointer items-center justify-center gap-2 border px-2.5 py-2.5 font-mono text-[11px] font-bold tracking-[0.08em] uppercase transition-colors ${
               mode === 'queue'
                 ? 'border-[#60A5FA] bg-[#3B82F6] text-[#060911] shadow-[0_0_16px_rgba(59,130,246,0.45)]'
                 : 'border-[#263C63] bg-[#0B101C] text-[#93C5FD] hover:border-[#3B82F6] hover:text-white'
@@ -148,15 +161,16 @@ export function WelfareTeamSection({ onJump }: WelfareTeamSectionProps) {
             type="button"
             role="tab"
             aria-selected={mode === 'jukebox'}
+            title="Advanced Settings & Facility Jukebox"
             onClick={() => switchMode('jukebox')}
-            className={`clip-chamfer-sm inline-flex cursor-pointer items-center justify-center gap-2 border px-3 py-2.5 font-mono text-[11px] font-bold tracking-[0.1em] uppercase transition-colors ${
+            className={`clip-chamfer-sm inline-flex cursor-pointer items-center justify-center gap-1.5 border px-2.5 py-2.5 font-mono text-[10px] font-bold tracking-[0.06em] uppercase transition-colors sm:text-[11px] ${
               mode === 'jukebox'
                 ? 'border-[#60A5FA] bg-[#3B82F6] text-[#060911] shadow-[0_0_16px_rgba(59,130,246,0.45)]'
                 : 'border-[#263C63] bg-[#0B101C] text-[#93C5FD] hover:border-[#3B82F6] hover:text-white'
             }`}
           >
-            <Disc3 className="h-4 w-4 shrink-0" />
-            <span>[ JUKEBOX &amp; LAVERNE ]</span>
+            <Sliders className="h-3.5 w-3.5 shrink-0" />
+            <span>[ SETTINGS &amp; JUKEBOX ]</span>
           </button>
         </div>
 
@@ -232,8 +246,51 @@ export function WelfareTeamSection({ onJump }: WelfareTeamSectionProps) {
             </div>
           </div>
         ) : (
-          /* MODE 2: FACILITY JUKEBOX & LAVERNE CONTROL DECK */
-          <div id="welfare-panel-jukebox" className="flex flex-1 flex-col justify-between gap-4 p-4 sm:p-5">
+          /* MODE 2: ADVANCED SETTINGS (PLAIN MODE) + FACILITY JUKEBOX & LAVERNE CONTROL DECK */
+          <div id="welfare-panel-jukebox" className="flex flex-1 flex-col justify-between gap-3.5 p-4 sm:p-5">
+            {/* ADVANCED SETTINGS: Plain Portfolio Mode (Low Stimulation) Toggle */}
+            <div
+              className={`border-2 p-3.5 transition-colors ${
+                plainMode
+                  ? 'border-[#35C97B] bg-[#0A1911]'
+                  : 'border-[#26467A] bg-[#0B1221]'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 font-mono text-xs font-bold tracking-[0.1em] uppercase">
+                    <Leaf
+                      className={`h-4 w-4 shrink-0 ${
+                        plainMode ? 'text-[#35C97B]' : 'text-[#60A5FA]'
+                      }`}
+                    />
+                    <span className={plainMode ? 'text-[#A8FFB1]' : 'text-[#DBEAFE]'}>
+                      PLAIN PORTFOLIO MODE (LOW STIMULATION)
+                    </span>
+                  </div>
+                  <p className="mt-1 font-mono text-[10px] leading-relaxed text-[#9BB4D8]">
+                    Hides Laverne, disables Ordeals, turns off scanlines/glitch effects, and skips
+                    Containment Work mini-games for calm reading.
+                  </p>
+                </div>
+
+                <button
+                  id="plain-mode-toggle"
+                  type="button"
+                  role="switch"
+                  aria-checked={plainMode}
+                  onClick={togglePlainMode}
+                  className={`clip-chamfer-sm inline-flex shrink-0 cursor-pointer items-center gap-2 border px-3.5 py-2 font-mono text-xs font-bold tracking-[0.12em] uppercase transition-colors ${
+                    plainMode
+                      ? 'border-[#1EF232] bg-[#1EF232] text-[#061109] hover:bg-[#6BFF7A]'
+                      : 'border-[#3B82F6] bg-[#10203E] text-[#93C5FD] hover:bg-[#3B82F6] hover:text-[#060911]'
+                  }`}
+                >
+                  <span>{plainMode ? 'ON — CALM' : 'OFF — FULL GAME'}</span>
+                </button>
+              </div>
+            </div>
+
             {/* BGM Jukebox Module */}
             <div className="border border-[#1F3A6B] bg-[#0B1221] p-3.5">
               <div className="mb-3 flex items-center justify-between gap-2 border-b border-[#1B2F56] pb-2">
@@ -319,7 +376,7 @@ export function WelfareTeamSection({ onJump }: WelfareTeamSectionProps) {
             {/* Agent Laverne OC Profile + Direct Control Buttons */}
             <div className="flex flex-1 flex-col justify-between gap-3 border border-[#1F3A6B] bg-[#0B1221] p-3.5">
               <div className="flex items-start gap-3.5">
-                <div className="flex h-24 w-24 shrink-0 items-center justify-center border border-[#2C4B80] bg-[#070B14] p-1">
+                <div className="flex h-20 w-20 shrink-0 items-center justify-center border border-[#2C4B80] bg-[#070B14] p-1">
                   <LaverneCompositePreview
                     className="h-full w-full"
                     label="Agent Laverne OC Profile"
@@ -334,7 +391,7 @@ export function WelfareTeamSection({ onJump }: WelfareTeamSectionProps) {
                       PARASITE TREE E.G.O
                     </span>
                   </div>
-                  <p className="mt-1.5 font-mono text-[11px] leading-relaxed text-[#C7D2E5]">
+                  <p className="mt-1 font-mono text-[11px] leading-relaxed text-[#C7D2E5]">
                     Unhinged, alcoholic Parasite Tree gremlin with sharp teeth &amp; slit eyes.
                     Patrols the facility floor with a back-holstered crossbow and suppresses Dawn
                     Ordeals on sight.
@@ -342,8 +399,12 @@ export function WelfareTeamSection({ onJump }: WelfareTeamSectionProps) {
                 </div>
               </div>
 
-              {/* Sprite hidden / mobile helper notice */}
-              {supportsLaverne && !showSprite && (
+              {/* Plain Mode / Sprite hidden / mobile helper notice */}
+              {plainMode ? (
+                <div className="border border-[#35C97B]/55 bg-[#0A1810] px-3 py-1.5 font-mono text-[10px] text-[#A8FFB1]">
+                  Plain Portfolio Mode is active — Laverne&apos;s sprite &amp; Ordeals are paused.
+                </div>
+              ) : supportsLaverne && !showSprite ? (
                 <div className="flex items-center justify-between gap-2 border border-[#F4A236]/55 bg-[#241809] px-3 py-2 font-mono text-[10px] text-[#F4D35E]">
                   <span>Laverne&apos;s floor sprite is currently hidden.</span>
                   <button
@@ -355,20 +416,18 @@ export function WelfareTeamSection({ onJump }: WelfareTeamSectionProps) {
                     SHOW SPRITE
                   </button>
                 </div>
-              )}
-
-              {!supportsLaverne && (
+              ) : !supportsLaverne ? (
                 <div className="border border-[#2A426E] bg-[#080D18] px-3 py-1.5 font-mono text-[10px] text-[#8AA4CC]">
                   Note: Interactive Laverne page doll runs on PC &amp; iPad/tablet viewports.
                 </div>
-              )}
+              ) : null}
 
               {/* Direct Interactive Buttons: [Talk] [Dance] [Trigger Ordeal / Suppress] */}
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 <button
                   id="laverne-deck-talk"
                   type="button"
-                  disabled={!supportsLaverne || !showSprite}
+                  disabled={plainMode || !supportsLaverne || !showSprite}
                   onClick={() => dispatchLaverneAction('talk')}
                   className="clip-chamfer-sm inline-flex cursor-pointer items-center justify-center gap-1.5 border border-[#60A5FA] bg-[#10203E] px-3 py-2 font-mono text-[11px] font-bold tracking-[0.08em] text-[#DBEAFE] uppercase transition-colors hover:bg-[#3B82F6] hover:text-[#060911] disabled:cursor-not-allowed disabled:opacity-45"
                 >
@@ -379,7 +438,7 @@ export function WelfareTeamSection({ onJump }: WelfareTeamSectionProps) {
                 <button
                   id="laverne-deck-dance"
                   type="button"
-                  disabled={!supportsLaverne || !showSprite}
+                  disabled={plainMode || !supportsLaverne || !showSprite}
                   onClick={() => dispatchLaverneAction('dance')}
                   className="clip-chamfer-sm inline-flex cursor-pointer items-center justify-center gap-1.5 border border-[#F4F39E] bg-[#242310] px-3 py-2 font-mono text-[11px] font-bold tracking-[0.08em] text-[#F4F39E] uppercase transition-colors hover:bg-[#F4F39E] hover:text-[#0A0A0A] disabled:cursor-not-allowed disabled:opacity-45"
                 >
@@ -390,6 +449,7 @@ export function WelfareTeamSection({ onJump }: WelfareTeamSectionProps) {
                 <button
                   id="laverne-deck-ordeal"
                   type="button"
+                  disabled={plainMode}
                   onClick={() => {
                     if (isOrdealLive) {
                       suppressOrdeal()
@@ -397,7 +457,7 @@ export function WelfareTeamSection({ onJump }: WelfareTeamSectionProps) {
                       triggerOrdeal('manual')
                     }
                   }}
-                  className={`clip-chamfer-sm inline-flex cursor-pointer items-center justify-center gap-1.5 border px-3 py-2 font-mono text-[11px] font-bold tracking-[0.08em] uppercase transition-colors ${
+                  className={`clip-chamfer-sm inline-flex cursor-pointer items-center justify-center gap-1.5 border px-3 py-2 font-mono text-[11px] font-bold tracking-[0.08em] uppercase transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
                     isOrdealLive
                       ? 'border-[#1EF232] bg-[#1EF232]/20 text-[#A8FFB1] hover:bg-[#1EF232] hover:text-[#0A0A0A]'
                       : 'border-[#E63946] bg-[#2A0E12] text-[#FF8A93] hover:bg-[#E63946] hover:text-[#0A0A0A]'

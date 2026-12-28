@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CheckCircle2, Expand, MessageSquare, Sparkles, X } from 'lucide-react'
+import { CheckCircle2, Expand, FileText, MessageSquare, Sparkles, X } from 'lucide-react'
 import { useFacility } from '../context/useFacility'
 import {
   LOBCORP_ASSETS,
@@ -12,6 +12,7 @@ import {
 } from '../data/portfolioData'
 import { assetUrl } from '../utils/assetUrl'
 import type { WorkOutcome } from '../utils/soundEngine'
+import { AbnormalityDetailsView } from './AbnormalityDetailsView'
 import { LaverneCompositePreview } from './LaverneCompositePreview'
 import { QliphothCounterBox } from './QliphothCounterBox'
 
@@ -76,6 +77,7 @@ interface ContainmentWorkModalProps {
  * - Top-right `QliphothCounterBox` with number centered inside the green circle
  * - Left pillar tube: red NE-Boxes stack DOWN from top, green PE-Boxes stack UP from bottom
  * - Right mechanical gear peeking out with active Work Icon centered inside the gear hub
+ * - Switches seamlessly into the orange/amber Ref 5 `ABNORMALITY DETAILS` dossier once unlocked
  */
 export function ContainmentWorkModal({
   tier,
@@ -88,15 +90,18 @@ export function ContainmentWorkModal({
     unlockedTiers,
     unlockTier,
     instantView,
+    plainMode,
     startWorkEvent,
     clearWorkEvent,
     playSfx,
     portfolioData,
   } = useFacility()
 
+  const fastUnlock = instantView || plainMode
   const isClassified = Boolean(tier.locked)
-  const isUnlocked = Boolean(unlockedTiers[tier.id] || (instantView && !isClassified))
+  const isUnlocked = Boolean(unlockedTiers[tier.id] || (fastUnlock && !isClassified))
 
+  const [viewMode, setViewMode] = useState<'containment' | 'details'>('containment')
   const [phase, setPhase] = useState<'idle' | 'rolling' | 'stamping'>('idle')
   const [activeWorkType, setActiveWorkType] = useState<WorkType | null>(null)
   const [brokenExampleUrl, setBrokenExampleUrl] = useState<string | null>(null)
@@ -109,7 +114,7 @@ export function ContainmentWorkModal({
       return `Containment Unit ${tier.unitCode} is sealed under ALEPH R&D lock.`
     }
     if (isUnlocked) {
-      return `Dossier for [${tier.risk}] ${tier.title} is unlocked and ready for inspection.`
+      return `Dossier for [${tier.risk}] ${tier.title} is unlocked — inspect pricing below or open ABNORMALITY DETAILS.`
     }
     return `Select Instinct, Insight, Attachment, or Repression to roll ${tier.maxPeBoxes} PE/NE-Boxes on ${tier.unitCode}.`
   })
@@ -196,7 +201,7 @@ export function ContainmentWorkModal({
       return
     }
 
-    if (instantView) {
+    if (fastUnlock) {
       setRolls(Array.from({ length: tier.maxPeBoxes }, () => 'pe'))
       setLastOutcome('GOOD')
       unlockTier(tier.id)
@@ -205,7 +210,7 @@ export function ContainmentWorkModal({
       clearWorkEvent()
       playSfx('workGood')
       setWorkLogLine(
-        `[INSTANT VIEW] ${verb} work completed on [${tier.risk}] ${tier.title} (+${tier.maxPeBoxes} PE).`,
+        `[${plainMode ? 'PLAIN MODE' : 'INSTANT VIEW'}] ${verb} work completed on [${tier.risk}] ${tier.title} (+${tier.maxPeBoxes} PE).`,
       )
       return
     }
@@ -281,6 +286,8 @@ export function ContainmentWorkModal({
 
   // In-game pillar layout: NE-Boxes (red) stack DOWN from top, PE-Boxes (green) stack UP from bottom!
   const remainingEmpty = Math.max(0, tier.maxPeBoxes - peCount - neCount)
+  const canViewDetails = !isClassified && isUnlocked && phase === 'idle'
+  const showDetailsView = viewMode === 'details' && canViewDetails
 
   return (
     <div
@@ -293,23 +300,55 @@ export function ContainmentWorkModal({
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div className={`relative my-auto w-full max-w-3xl ${showBadShake ? 'animate-bad-shake' : ''}`}>
-        {/* Top-Right Modal Close Button floating cleanly outside the containment frame */}
-        <div className="mb-2 flex items-center justify-between px-1 font-mono text-[11px] uppercase">
-          <span className="text-[#A9A86D]">
-            CONTAINMENT CHAMBER // <span className="text-[#F4F39E]">{tier.unitCode}</span>
-          </span>
-          <button
-            id="containment-modal-close"
-            type="button"
-            onClick={onClose}
-            aria-label="Close Containment Unit"
-            className="inline-flex cursor-pointer items-center gap-1.5 border border-[#5C5B44] bg-[#151511] px-2.5 py-1 text-[11px] font-bold text-[#F4F39E] transition-colors hover:border-[#E61E2A] hover:bg-[#E61E2A] hover:text-[#0A0A0A]"
-          >
-            <span>CLOSE [ESC]</span>
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
+      <div
+        className={`relative my-auto w-full ${
+          showDetailsView ? 'max-w-5xl' : 'max-w-3xl'
+        } ${showBadShake ? 'animate-bad-shake' : ''}`}
+      >
+        {showDetailsView ? (
+          <AbnormalityDetailsView
+            tier={tier}
+            portfolioData={portfolioData}
+            onBackToContainment={() => setViewMode('containment')}
+            onClose={onClose}
+            onOrderClick={onOrderClick}
+            onInspectArtwork={onInspectArtwork}
+            playSfx={playSfx}
+          />
+        ) : (
+          <>
+            {/* Top-Right Modal Controls floating cleanly outside the containment frame */}
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1 font-mono text-[11px] uppercase">
+              <span className="text-[#A9A86D]">
+                CONTAINMENT CHAMBER // <span className="text-[#F4F39E]">{tier.unitCode}</span>
+              </span>
+              <div className="flex items-center gap-2">
+                {canViewDetails && (
+                  <button
+                    id="containment-details-toggle"
+                    type="button"
+                    onClick={() => {
+                      playSfx('click')
+                      setViewMode('details')
+                    }}
+                    className="clip-chamfer-sm inline-flex cursor-pointer items-center gap-1.5 border border-[#FF7A22] bg-[#FF7A22]/18 px-3 py-1 text-[11px] font-bold tracking-[0.08em] text-[#FF9E4F] transition-colors hover:bg-[#FF7A22] hover:text-[#0A0A0A]"
+                  >
+                    <FileText className="h-3.5 w-3.5" />
+                    <span>ABNORMALITY DETAILS</span>
+                  </button>
+                )}
+                <button
+                  id="containment-modal-close"
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close Containment Unit"
+                  className="inline-flex cursor-pointer items-center gap-1.5 border border-[#5C5B44] bg-[#151511] px-2.5 py-1 text-[11px] font-bold text-[#F4F39E] transition-colors hover:border-[#E61E2A] hover:bg-[#E61E2A] hover:text-[#0A0A0A]"
+                >
+                  <span>CLOSE [ESC]</span>
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
 
         {/* ================================================================
             AUTHENTIC IN-GAME CONTAINMENT BOX (1100:756 frame silhouette)
@@ -726,7 +765,7 @@ export function ContainmentWorkModal({
                 </div>
               </div>
 
-              <div className="flex flex-col justify-between gap-3 border border-[#2C362D] bg-[#080A08] p-3 md:col-span-4">
+              <div className="flex flex-col justify-between gap-2.5 border border-[#2C362D] bg-[#080A08] p-3 md:col-span-4">
                 <div className="font-mono text-[11px] leading-relaxed text-[#A9A86D]">
                   <div className="mb-1 inline-flex items-center gap-1 font-bold text-[#F4F39E]">
                     <Sparkles className="h-3.5 w-3.5 text-[#1EF232]" />
@@ -734,21 +773,36 @@ export function ContainmentWorkModal({
                   </div>
                   <p>{tier.samplePreviewNote}</p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    playSfx('click')
-                    onClose()
-                    onOrderClick('extraction')
-                  }}
-                  className="clip-chamfer-sm inline-flex w-full cursor-pointer items-center justify-center gap-1.5 bg-[#F4F39E] px-3 py-2 font-display text-sm font-bold tracking-[0.1em] text-[#0A0A0A] uppercase transition-colors hover:bg-[#1EF232]"
-                >
-                  <MessageSquare className="h-4 w-4" />
-                  <span>ORDER ({portfolioData.socials[0].handle})</span>
-                </button>
+                <div className="flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSfx('click')
+                      setViewMode('details')
+                    }}
+                    className="clip-chamfer-sm inline-flex w-full cursor-pointer items-center justify-center gap-1.5 border border-[#FF7A22] bg-[#FF7A22]/15 px-3 py-2 font-display text-sm font-bold tracking-[0.1em] text-[#FF9E4F] uppercase transition-colors hover:bg-[#FF7A22] hover:text-[#0A0A0A]"
+                  >
+                    <FileText className="h-4 w-4" />
+                    <span>ABNORMALITY DETAILS</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSfx('click')
+                      onClose()
+                      onOrderClick('extraction')
+                    }}
+                    className="clip-chamfer-sm inline-flex w-full cursor-pointer items-center justify-center gap-1.5 bg-[#F4F39E] px-3 py-2 font-display text-sm font-bold tracking-[0.1em] text-[#0A0A0A] uppercase transition-colors hover:bg-[#1EF232]"
+                  >
+                    <MessageSquare className="h-4 w-4" />
+                    <span>ORDER ({portfolioData.socials[0].handle})</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
+        )}
+          </>
         )}
       </div>
     </div>

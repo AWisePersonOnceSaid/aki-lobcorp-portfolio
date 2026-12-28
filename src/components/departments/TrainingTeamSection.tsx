@@ -3,6 +3,7 @@ import { ArrowDownRight, Check, ClipboardList, Copy, MessageSquare, Palette, Spa
 import { useFacility } from '../../context/useFacility'
 import { LOBCORP_ASSETS, type DepartmentId } from '../../data/portfolioData'
 import { DepartmentHeader } from '../DepartmentHeader'
+import { DepartmentRoomBackdrop } from '../DepartmentRoomBackdrop'
 
 interface TrainingTeamSectionProps {
   onJump: (id: DepartmentId) => void
@@ -91,8 +92,9 @@ export function TrainingTeamSection({ onJump }: TrainingTeamSectionProps) {
       id="dept-training"
       data-department="training"
       aria-labelledby="training-team-heading"
-      className="flex h-full scroll-mt-32 flex-col"
+      className="dept-room-frame relative isolate flex h-full scroll-mt-32 flex-col overflow-hidden border border-[#E68430]/25 p-3 sm:p-4"
     >
+      <DepartmentRoomBackdrop department="training" accent="#E68430" />
       <DepartmentHeader
         code="ASIYAH-EAST // RIGHT BRANCH"
         teamName="TRAINING TEAM"

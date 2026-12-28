@@ -74,6 +74,7 @@ export interface FacilityContextValue extends DeviceState {
   bgmTrack: BgmTrackId
   bgmVolume: number
   instantView: boolean
+  plainMode: boolean
   showSprite: boolean
   portfolioData: PortfolioDataset
   unlockedTiers: Record<string, boolean>
@@ -86,9 +87,12 @@ export interface FacilityContextValue extends DeviceState {
   selectBgmTrack: (track: BgmTrackId) => void
   setBgmVolume: (volume: number) => void
   toggleInstantView: () => void
+  setPlainMode: (enabled: boolean) => void
+  togglePlainMode: () => void
   toggleShowSprite: () => void
   dispatchLaverneAction: (action: LaverneRemoteAction) => void
   startDay: () => void
+  enterPlainPortfolio: () => void
   rebootFacility: () => void
   unlockTier: (tierId: string) => void
   startWorkEvent: (event: Omit<ActiveWorkEvent, 'startedAt'>) => void

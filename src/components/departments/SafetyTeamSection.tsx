@@ -2,6 +2,7 @@ import { CheckCircle2, Coins, ShieldAlert, XCircle } from 'lucide-react'
 import { useFacility } from '../../context/useFacility'
 import { LOBCORP_ASSETS } from '../../data/portfolioData'
 import { DepartmentHeader } from '../DepartmentHeader'
+import { DepartmentRoomBackdrop } from '../DepartmentRoomBackdrop'
 
 /**
  * SAFETY TEAM (Netzach — Lower Asiyah Left Branch)
@@ -17,8 +18,9 @@ export function SafetyTeamSection() {
       id="dept-safety"
       data-department="safety"
       aria-labelledby="safety-team-heading"
-      className="flex h-full scroll-mt-32 flex-col"
+      className="dept-room-frame relative isolate flex h-full scroll-mt-32 flex-col overflow-hidden border border-[#35C97B]/25 p-3 sm:p-4"
     >
+      <DepartmentRoomBackdrop department="safety" accent="#35C97B" />
       <DepartmentHeader
         code="ASIYAH-WEST // LEFT BRANCH"
         teamName="SAFETY TEAM"

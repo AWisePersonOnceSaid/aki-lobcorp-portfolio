@@ -17,10 +17,10 @@ function FacilityShell() {
 
   return (
     <div className="min-h-screen bg-[#0A0A0A] text-[#F4F39E]">
-      {/* Core System 3: Global top-right HUD (Sound Mute + Instant View) */}
-      <TopHudBar />
+      {/* Global top-right HUD pinned inside the Facility Hub */}
+      {phase === 'hub' && <TopHudBar />}
 
-      {/* Core System 2 -> 3: Loading Screen into Main Facility Hub */}
+      {/* Authentic Lobotomy Corp Title Screen -> Main Facility Hub */}
       {phase === 'loading' ? <LoadingScreen /> : <MainFacilityHub />}
     </div>
   )

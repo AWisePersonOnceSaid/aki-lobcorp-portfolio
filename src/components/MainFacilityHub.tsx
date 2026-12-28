@@ -46,6 +46,7 @@ export function MainFacilityHub() {
     supportsLaverne,
     showSprite,
     instantView,
+    plainMode,
     triggerOrdeal,
     activeDialogue,
     closeDialogue,
@@ -66,12 +67,12 @@ export function MainFacilityHub() {
       const target = document.getElementById(`dept-${deptId}`)
       if (target) {
         target.scrollIntoView({
-          behavior: instantView ? 'auto' : 'smooth',
+          behavior: instantView || plainMode ? 'auto' : 'smooth',
           block: 'start',
         })
       }
     },
-    [instantView],
+    [instantView, plainMode],
   )
 
   useEffect(() => {
@@ -106,7 +107,7 @@ export function MainFacilityHub() {
 
   useEffect(() => {
     const sentinel = ordealSentinelRef.current
-    if (!sentinel || instantView) return
+    if (!sentinel || instantView || plainMode) return
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -124,7 +125,7 @@ export function MainFacilityHub() {
 
     observer.observe(sentinel)
     return () => observer.disconnect()
-  }, [instantView, triggerOrdeal])
+  }, [instantView, plainMode, triggerOrdeal])
 
   const handleOpenLightbox = useCallback((item: GalleryItem, filteredList: GalleryItem[]) => {
     const idx = Math.max(
@@ -174,7 +175,7 @@ export function MainFacilityHub() {
         {/* 1. Top Center — CONTROL TEAM (Malkuth) */}
         <ControlTeamSection onJump={handleJumpToDepartment} />
 
-        <TreeCircuitStem color="#F4F39E" variant="straight" />
+        <TreeCircuitStem color="#F4F39E" endColor="#9D7CF4" variant="straight" />
 
         {/* 2. Upper Center — INFORMATION TEAM (Yesod — Pricing Containment Units) */}
         <InformationTeamSection onSelectTier={setSelectedTier} />
@@ -263,7 +264,7 @@ export function MainFacilityHub() {
         {/* 6. Full-Width — RECORD TEAM (Hokma — Anonymous Feedback Bulletin) */}
         <RecordTeamSection />
 
-        <TreeCircuitStem color="#D4AF37" variant="straight" />
+        <TreeCircuitStem color="#CBD5E1" endColor="#D4AF37" variant="straight" />
 
         {/* 7. Full-Width — EXTRACTION TEAM (Binah — Contact & Socials) */}
         <div className="mt-4 lg:mt-0">
@@ -298,10 +299,12 @@ export function MainFacilityHub() {
       )}
 
       {/* Desktop (Full) & Tablet >=768px Landscape (Lite Touch Mode) Laverne Rig & Ordeals */}
-      {supportsLaverne && showSprite && <LaverneStage liteMode={deviceMode === 'tablet'} />}
+      {!plainMode && supportsLaverne && showSprite && (
+        <LaverneStage liteMode={deviceMode === 'tablet'} />
+      )}
 
       {/* DAWN OF CRIMSON/AMBER/GREEN/VIOLET Ordeal Cutscene & Suppression Strip */}
-      <OrdealBanner />
+      {!plainMode && <OrdealBanner />}
 
       {/* Day 19-Style Angela Visual Novel Dialogue Overlay */}
       {activeDialogue && (

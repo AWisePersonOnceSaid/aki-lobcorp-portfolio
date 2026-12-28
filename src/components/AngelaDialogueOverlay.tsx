@@ -15,6 +15,7 @@ interface AngelaDialogueOverlayProps {
 }
 
 const CHAR_INTERVAL_MS = 24
+const FADE_OUT_MS = 500
 
 /**
  * Reusable Lobotomy Corporation Visual Novel dialogue overlay for Angela,
@@ -27,17 +28,21 @@ const CHAR_INTERVAL_MS = 24
  *   `LOBOTOMY CORPORATION / FACE THE FEAR, MAKE THE FUTURE` badge underneath
  * - Typewriter text animation with soft Web Audio text-blips and spinning L-Corp
  *   continue icon once each line finishes
+ * - Smooth 500ms fade-out transition before unmounting
  */
 export function AngelaDialogueOverlay({
   lines,
   dayLabel = 'DAY 01',
   onComplete,
 }: AngelaDialogueOverlayProps) {
-  const { instantView, playSfx } = useFacility()
+  const { instantView, plainMode, playSfx } = useFacility()
   const [lineIndex, setLineIndex] = useState(0)
   const [charCount, setCharCount] = useState<number>(() =>
     instantView ? (lines[0]?.text.length ?? 0) : 0,
   )
+  const [isClosing, setIsClosing] = useState(false)
+  const isClosingRef = useRef(false)
+  const closeTimerRef = useRef<number | null>(null)
   const blipCounterRef = useRef(0)
 
   const currentLine = lines[lineIndex]
@@ -45,9 +50,30 @@ export function AngelaDialogueOverlay({
   const displayedCount = instantView ? fullText.length : charCount
   const isTypingDone = displayedCount >= fullText.length
 
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current)
+      }
+    }
+  }, [])
+
+  const triggerSmoothClose = useCallback(() => {
+    if (isClosingRef.current) return
+    isClosingRef.current = true
+    if (instantView || plainMode) {
+      onComplete()
+      return
+    }
+    setIsClosing(true)
+    closeTimerRef.current = window.setTimeout(() => {
+      onComplete()
+    }, FADE_OUT_MS)
+  }, [instantView, onComplete, plainMode])
+
   // Typewriter character interval + soft Web Audio text-blip
   useEffect(() => {
-    if (!currentLine || instantView) return
+    if (!currentLine || instantView || isClosing) return
     if (charCount >= fullText.length) return
 
     const timer = window.setTimeout(() => {
@@ -62,11 +88,12 @@ export function AngelaDialogueOverlay({
     }, CHAR_INTERVAL_MS)
 
     return () => window.clearTimeout(timer)
-  }, [charCount, currentLine, fullText, instantView, playSfx])
+  }, [charCount, currentLine, fullText, instantView, isClosing, playSfx])
 
   const handleAdvance = useCallback(() => {
+    if (isClosingRef.current) return
     if (!currentLine) {
-      onComplete()
+      triggerSmoothClose()
       return
     }
     if (!isTypingDone) {
@@ -81,26 +108,37 @@ export function AngelaDialogueOverlay({
       setCharCount(instantView ? lines[nextIndex].text.length : 0)
       blipCounterRef.current = 0
     } else {
-      onComplete()
+      triggerSmoothClose()
     }
-  }, [currentLine, fullText.length, instantView, isTypingDone, lineIndex, lines, onComplete, playSfx])
+  }, [
+    currentLine,
+    fullText.length,
+    instantView,
+    isTypingDone,
+    lineIndex,
+    lines,
+    playSfx,
+    triggerSmoothClose,
+  ])
 
   const handleSkip = useCallback(
     (e?: React.MouseEvent) => {
       e?.stopPropagation()
+      if (isClosingRef.current) return
       playSfx('click')
-      onComplete()
+      triggerSmoothClose()
     },
-    [onComplete, playSfx],
+    [playSfx, triggerSmoothClose],
   )
 
   // Keyboard shortcuts: Enter / Space advances, Escape skips
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (isClosingRef.current) return
       if (e.key === 'Escape') {
         e.preventDefault()
         playSfx('click')
-        onComplete()
+        triggerSmoothClose()
       } else if (e.key === ' ' || e.key === 'Enter') {
         e.preventDefault()
         handleAdvance()
@@ -108,7 +146,7 @@ export function AngelaDialogueOverlay({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [handleAdvance, onComplete, playSfx])
+  }, [handleAdvance, playSfx, triggerSmoothClose])
 
   if (!currentLine) return null
 
@@ -120,7 +158,10 @@ export function AngelaDialogueOverlay({
       role="dialog"
       aria-modal="true"
       aria-label="Angela Facility Briefing"
-      className="fixed inset-0 z-50 flex flex-col justify-between overflow-hidden bg-[#070A0E] select-none"
+      data-closing={isClosing ? 'true' : 'false'}
+      className={`fixed inset-0 z-50 flex flex-col justify-between overflow-hidden bg-[#070A0E] select-none transition-all duration-500 ease-out ${
+        isClosing ? 'pointer-events-none scale-[1.015] opacity-0' : 'scale-100 opacity-100'
+      }`}
     >
       {/* Official Angela Control Room Monitor Backdrop */}
       <div className="pointer-events-none absolute inset-0">

@@ -8,6 +8,7 @@ import {
 } from '../../data/portfolioData'
 import { assetUrl } from '../../utils/assetUrl'
 import { DepartmentHeader } from '../DepartmentHeader'
+import { DepartmentRoomBackdrop } from '../DepartmentRoomBackdrop'
 import { LaverneCompositePreview } from '../LaverneCompositePreview'
 import { QliphothCounterBox } from '../QliphothCounterBox'
 
@@ -20,9 +21,10 @@ interface InformationTeamSectionProps {
  * Displays the 5 Commission Tiers as authentic in-game Containment Units (ZAYIN–ALEPH).
  */
 export function InformationTeamSection({ onSelectTier }: InformationTeamSectionProps) {
-  const { portfolioData, unlockedTiers, instantView, playSfx } = useFacility()
+  const { portfolioData, unlockedTiers, instantView, plainMode, playSfx } = useFacility()
   const { commissionTiers } = portfolioData
   const [brokenUrls, setBrokenUrls] = useState<Record<string, boolean>>({})
+  const fastUnlock = instantView || plainMode
 
   const handleUnitClick = (tier: CommissionTier) => {
     playSfx('click')
@@ -34,8 +36,10 @@ export function InformationTeamSection({ onSelectTier }: InformationTeamSectionP
       id="dept-information"
       data-department="information"
       aria-labelledby="information-team-heading"
-      className="scroll-mt-32"
+      className="dept-room-frame relative isolate scroll-mt-32 overflow-hidden border border-[#9D7CF4]/25 p-3 sm:p-4"
     >
+      <DepartmentRoomBackdrop department="information" accent="#9D7CF4" />
+
       <DepartmentHeader
         code="ASIYAH-CENTER // UPPER"
         teamName="INFORMATION TEAM"
@@ -44,7 +48,7 @@ export function InformationTeamSection({ onSelectTier }: InformationTeamSectionP
         portraitSrc={LOBCORP_ASSETS.portraits.yesod}
         accentColor="#9D7CF4"
         hazardClass="hazard-slate"
-        rightBadge={instantView ? 'INSTANT UNLOCK' : 'CLICK UNIT TO WORK'}
+        rightBadge={fastUnlock ? 'INSTANT UNLOCK' : 'CLICK UNIT TO WORK'}
       />
 
       <h2 id="information-team-heading" className="sr-only">
@@ -52,7 +56,7 @@ export function InformationTeamSection({ onSelectTier }: InformationTeamSectionP
       </h2>
 
       {/* Containment Units Grid (5 Tiers: ZAYIN, TETH, HE, WAW, ALEPH) */}
-      <div className="mb-6">
+      <div className="mb-2">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
           <div className="flex items-center gap-2 text-[#F4F39E]">
             <Sparkles className="h-4 w-4 text-[#8E8AC4]" />
@@ -61,8 +65,8 @@ export function InformationTeamSection({ onSelectTier }: InformationTeamSectionP
             </span>
           </div>
           <span className="text-[11px] text-[#A9A86D]">
-            {instantView
-              ? 'Instant View active — click any unit to open full pricing immediately.'
+            {fastUnlock
+              ? 'Fast Unlock active — click any unit to open full pricing & Abnormality Details immediately.'
               : 'Click any unit to run Work inside the Containment Chamber and unlock pricing.'}
           </span>
         </div>
@@ -70,7 +74,7 @@ export function InformationTeamSection({ onSelectTier }: InformationTeamSectionP
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
           {commissionTiers.map((tier, idx) => {
             const riskStyle = RISK_STYLES[tier.risk]
-            const isUnlocked = Boolean(unlockedTiers[tier.id] || (instantView && !tier.locked))
+            const isUnlocked = Boolean(unlockedTiers[tier.id] || (fastUnlock && !tier.locked))
             const isClassified = Boolean(tier.locked)
             const roomSrc =
               LOBCORP_ASSETS.ui.isolateRooms[idx % LOBCORP_ASSETS.ui.isolateRooms.length]

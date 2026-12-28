@@ -10,7 +10,10 @@ import {
 } from '../../data/portfolioData'
 import { assetUrl } from '../../utils/assetUrl'
 import { DepartmentHeader } from '../DepartmentHeader'
+import { DepartmentRoomBackdrop } from '../DepartmentRoomBackdrop'
 import { LaverneCompositePreview } from '../LaverneCompositePreview'
+
+const ITEMS_PER_PAGE = 6
 
 interface CentralCommandSectionProps {
   onOpenLightbox: (item: GalleryItem, filteredList: GalleryItem[]) => void
@@ -77,16 +80,26 @@ function GalleryArtworkPreview({ item }: { item: GalleryItem }) {
 
 /**
  * CENTRAL COMMAND TEAM (Tiphereth — Briah Layer Center Full-Width)
- * Grand golden Central Command Art Gallery with category filter tabs & full-screen lightbox.
+ * Grand golden Central Command Art Gallery with category filter tabs,
+ * 6-per-page Lobotomy Corp arrow pagination, and full-screen lightbox.
  */
 export function CentralCommandSection({ onOpenLightbox }: CentralCommandSectionProps) {
   const { portfolioData, playSfx } = useFacility()
   const [activeFilter, setActiveFilter] = useState<GalleryCategory>('All')
+  const [currentPage, setCurrentPage] = useState<number>(1)
 
   const filteredItems = useMemo(() => {
     if (activeFilter === 'All') return portfolioData.gallery
     return portfolioData.gallery.filter((item) => item.category === activeFilter)
   }, [activeFilter, portfolioData.gallery])
+
+  const totalPages = Math.max(1, Math.ceil(filteredItems.length / ITEMS_PER_PAGE))
+  const safePage = Math.min(currentPage, totalPages)
+  const startIndex = (safePage - 1) * ITEMS_PER_PAGE
+  const pagedItems = useMemo(
+    () => filteredItems.slice(startIndex, startIndex + ITEMS_PER_PAGE),
+    [filteredItems, startIndex],
+  )
 
   const categoryCounts = useMemo(() => {
     const counts: Record<GalleryCategory, number> = {
@@ -102,13 +115,22 @@ export function CentralCommandSection({ onOpenLightbox }: CentralCommandSectionP
     return counts
   }, [portfolioData.gallery])
 
+  const goToPage = (nextPage: number) => {
+    const clamped = Math.max(1, Math.min(totalPages, nextPage))
+    if (clamped === safePage) return
+    playSfx('click')
+    setCurrentPage(clamped)
+  }
+
   return (
     <section
       id="dept-central"
       data-department="central"
       aria-labelledby="central-command-heading"
-      className="scroll-mt-32"
+      className="dept-room-frame relative isolate scroll-mt-32 overflow-hidden border border-[#EAB308]/28 p-3 sm:p-4"
     >
+      <DepartmentRoomBackdrop department="central" accent="#EAB308" />
+
       <DepartmentHeader
         code="BRIAH-CORE // CENTRAL COMMAND"
         teamName="CENTRAL COMMAND TEAM"
@@ -117,7 +139,7 @@ export function CentralCommandSection({ onOpenLightbox }: CentralCommandSectionP
         portraitSrc={LOBCORP_ASSETS.portraits.tiphereth}
         accentColor="#EAB308"
         hazardClass="hazard-gold"
-        rightBadge={`${filteredItems.length} SPECIMENS`}
+        rightBadge={`${filteredItems.length} SPECIMENS • PAGE ${String(safePage).padStart(2, '0')}/${String(totalPages).padStart(2, '0')}`}
       />
 
       <h2 id="central-command-heading" className="sr-only">
@@ -128,7 +150,7 @@ export function CentralCommandSection({ onOpenLightbox }: CentralCommandSectionP
       <div
         role="tablist"
         aria-label="Gallery Category Filters"
-        className="mb-5 flex flex-wrap items-center justify-between gap-3 border-2 border-[#EAB308]/55 bg-[#120F07]/95 px-4 py-3 shadow-[0_0_28px_rgba(234,179,8,0.12)]"
+        className="mb-5 flex flex-wrap items-center justify-between gap-3 border-2 border-[#EAB308]/55 bg-[#120F07]/88 px-4 py-3 shadow-[0_0_28px_rgba(234,179,8,0.12)] backdrop-blur-[2px]"
       >
         <div className="flex flex-wrap items-center gap-2">
           {GALLERY_CATEGORIES.map((category) => {
@@ -143,6 +165,7 @@ export function CentralCommandSection({ onOpenLightbox }: CentralCommandSectionP
                 onClick={() => {
                   playSfx('click')
                   setActiveFilter(category)
+                  setCurrentPage(1)
                 }}
                 className={`clip-chamfer-sm inline-flex cursor-pointer items-center gap-2 border px-3.5 py-1.5 font-mono text-xs font-semibold tracking-[0.1em] uppercase transition-colors ${
                   selected
@@ -164,13 +187,18 @@ export function CentralCommandSection({ onOpenLightbox }: CentralCommandSectionP
         </div>
 
         <span className="font-mono text-[10px] tracking-[0.14em] text-[#C8B268] uppercase">
-          CLICK ANY ARTWORK TO INSPECT FULLSCREEN
+          SHOWING {filteredItems.length === 0 ? 0 : startIndex + 1}–
+          {Math.min(startIndex + ITEMS_PER_PAGE, filteredItems.length)} OF {filteredItems.length} •
+          CLICK TO INSPECT
         </span>
       </div>
 
-      {/* Gallery Grid */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {filteredItems.map((item) => {
+      {/* Paginated Gallery Grid (Strictly 6 Artworks Per Page) */}
+      <div
+        id="gallery-cards-grid"
+        className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+      >
+        {pagedItems.map((item) => {
           const riskStyle = RISK_STYLES[item.riskTag]
           return (
             <button
@@ -181,7 +209,7 @@ export function CentralCommandSection({ onOpenLightbox }: CentralCommandSectionP
                 playSfx('click')
                 onOpenLightbox(item, filteredItems)
               }}
-              className="group relative flex cursor-pointer flex-col border border-[#4A3D17] bg-[#12100A]/95 text-left transition-all hover:-translate-y-0.5 hover:border-[#EAB308] hover:shadow-[0_0_24px_rgba(234,179,8,0.18)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EAB308]"
+              className="group relative flex cursor-pointer flex-col border border-[#4A3D17] bg-[#12100A]/90 text-left backdrop-blur-[2px] transition-all hover:-translate-y-0.5 hover:border-[#EAB308] hover:shadow-[0_0_24px_rgba(234,179,8,0.18)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EAB308]"
             >
               {/* Top Specimen Strip */}
               <div className="flex items-center justify-between border-b border-[#332A12] bg-[#0B0906] px-3 py-1.5 font-mono text-[10px]">
@@ -226,6 +254,81 @@ export function CentralCommandSection({ onOpenLightbox }: CentralCommandSectionP
           )
         })}
       </div>
+
+      {/* Lobotomy Corp Arrow Pagination Console (6 Artworks Per Page) */}
+      <nav
+        aria-label="Gallery Pagination"
+        className="mt-5 flex flex-wrap items-center justify-between gap-3 border-2 border-[#EAB308]/55 bg-[#110E07]/90 px-4 py-2.5 backdrop-blur-[2px]"
+      >
+        {/* Previous Page Button with Extracted LobCorp Left Arrow Sprite */}
+        <button
+          id="gallery-prev-page"
+          type="button"
+          disabled={safePage <= 1}
+          onClick={() => goToPage(safePage - 1)}
+          className="clip-chamfer-sm inline-flex cursor-pointer items-center gap-2 border border-[#EAB308]/75 bg-[#1B160B] px-3.5 py-1.5 font-mono text-xs font-bold tracking-[0.12em] text-[#FAF8A0] uppercase transition-all hover:border-[#FAF8A0] hover:bg-[#EAB308] hover:text-[#0A0A0A] disabled:cursor-not-allowed disabled:opacity-35"
+        >
+          <img
+            src={assetUrl(LOBCORP_ASSETS.ui.arrowLeft)}
+            alt=""
+            aria-hidden="true"
+            className="h-5 w-5 object-contain"
+          />
+          <span>PREV</span>
+        </button>
+
+        {/* Center Page Counter & Direct Page Tabs */}
+        <div className="flex items-center gap-3">
+          <span
+            id="gallery-page-indicator"
+            className="border border-[#EAB308]/65 bg-[#090805] px-3 py-1 font-display text-lg font-bold tracking-[0.16em] text-[#FEF08A]"
+          >
+            {String(safePage).padStart(2, '0')} / {String(totalPages).padStart(2, '0')}
+          </span>
+
+          {totalPages > 1 && (
+            <div className="hidden items-center gap-1.5 sm:flex">
+              {Array.from({ length: totalPages }).map((_, idx) => {
+                const pageNum = idx + 1
+                const isCurrent = pageNum === safePage
+                return (
+                  <button
+                    key={pageNum}
+                    type="button"
+                    onClick={() => goToPage(pageNum)}
+                    aria-label={`Go to page ${pageNum}`}
+                    aria-current={isCurrent ? 'page' : undefined}
+                    className={`h-7 min-w-7 cursor-pointer border px-1.5 font-mono text-[11px] font-bold transition-colors ${
+                      isCurrent
+                        ? 'border-[#FAF8A0] bg-[#EAB308] text-[#0A0A0A]'
+                        : 'border-[#473B17] bg-[#161209] text-[#C8B268] hover:border-[#EAB308] hover:text-[#FAF8A0]'
+                    }`}
+                  >
+                    {String(pageNum).padStart(2, '0')}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Next Page Button with Extracted LobCorp Right Arrow Sprite */}
+        <button
+          id="gallery-next-page"
+          type="button"
+          disabled={safePage >= totalPages}
+          onClick={() => goToPage(safePage + 1)}
+          className="clip-chamfer-sm inline-flex cursor-pointer items-center gap-2 border border-[#EAB308]/75 bg-[#1B160B] px-3.5 py-1.5 font-mono text-xs font-bold tracking-[0.12em] text-[#FAF8A0] uppercase transition-all hover:border-[#FAF8A0] hover:bg-[#EAB308] hover:text-[#0A0A0A] disabled:cursor-not-allowed disabled:opacity-35"
+        >
+          <span>NEXT</span>
+          <img
+            src={assetUrl(LOBCORP_ASSETS.ui.arrowRight)}
+            alt=""
+            aria-hidden="true"
+            className="h-5 w-5 object-contain"
+          />
+        </button>
+      </nav>
     </section>
   )
 }

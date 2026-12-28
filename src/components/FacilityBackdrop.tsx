@@ -24,7 +24,7 @@ const LAYER_META: {
  *   Low (Training & Footer)     -> ATZILUTH (LowerArea_0)
  */
 export function FacilityBackdrop() {
-  const { instantView } = useFacility()
+  const { instantView, plainMode } = useFacility()
   const [scrollRatio, setScrollRatio] = useState(0)
 
   useEffect(() => {
@@ -69,7 +69,7 @@ export function FacilityBackdrop() {
   const activeLayer: FacilityLayer =
     scrollRatio < 0.44 ? 'ASIYAH' : scrollRatio < 0.76 ? 'BRIAH' : 'ATZILUTH'
 
-  const parallaxPx = instantView ? 0 : Math.round(scrollRatio * 36)
+  const parallaxPx = instantView || plainMode ? 0 : Math.round(scrollRatio * 36)
 
   return (
     <>
@@ -82,7 +82,7 @@ export function FacilityBackdrop() {
         <div
           className="absolute inset-0 transition-opacity duration-300"
           style={{
-            opacity: asiyahOpacity * 0.78,
+            opacity: asiyahOpacity * (plainMode ? 0.35 : 0.78),
             transform: `translate3d(0, -${parallaxPx}px, 0) scale(1.04)`,
           }}
         >
@@ -97,7 +97,7 @@ export function FacilityBackdrop() {
         <div
           className="absolute inset-0 transition-opacity duration-300"
           style={{
-            opacity: briahOpacity * 0.85,
+            opacity: briahOpacity * (plainMode ? 0.38 : 0.85),
             transform: `translate3d(0, -${Math.round(parallaxPx * 0.65)}px, 0) scale(1.04)`,
           }}
         >
@@ -112,7 +112,7 @@ export function FacilityBackdrop() {
         <div
           className="absolute inset-0 transition-opacity duration-300"
           style={{
-            opacity: atziluthOpacity * 0.52,
+            opacity: atziluthOpacity * (plainMode ? 0.3 : 0.52),
             transform: `translate3d(0, -${Math.round(parallaxPx * 0.4)}px, 0) scale(1.04)`,
           }}
         >
@@ -125,7 +125,7 @@ export function FacilityBackdrop() {
 
         {/* Dark readability veil + subtle CRT scanlines & vignette */}
         <div className="fixed inset-0 bg-gradient-to-b from-[#0A0A0A]/45 via-[#0A0A0A]/58 to-[#0A0A0A]/78" />
-        <div className="fixed inset-0 crt-scanlines opacity-45" />
+        {!plainMode && <div className="fixed inset-0 crt-scanlines opacity-45" />}
         <div className="fixed inset-0 facility-vignette" />
       </div>
 
