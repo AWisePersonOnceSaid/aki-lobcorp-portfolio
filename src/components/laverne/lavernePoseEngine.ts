@@ -1,4 +1,6 @@
 import type {
+  BonePoseOffset,
+  LavernePartId,
   LaverneState,
   LaverneTalkVariant,
   RigPoseMap,
@@ -20,7 +22,7 @@ export interface PoseInput {
   recoilAmount: number
   /** Normalized 0..1 downward fall speed factor */
   dropFactor?: number
-  /** Randomized talking pose variation: 1 = Thinking Pose, 2 = Bouncy Upward Talk */
+  /** Randomized talking pose variation: 1 = Thinking Pose (with battle eyes), 2 = Subtle Talk Gesture */
   talkVariant?: LaverneTalkVariant
 }
 
@@ -29,7 +31,85 @@ function smoothstep(t: number): number {
   return c * c * (3 - 2 * c)
 }
 
-const DANCE_CYCLE_SEC = 1.875 // 128 BPM (4 beats = 1.875s, 1 beat = 0.46875s)
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t
+}
+
+function lerpPose(a: RigPoseMap, b: RigPoseMap, t: number): RigPoseMap {
+  const out: RigPoseMap = {}
+  const keys = new Set<LavernePartId>([
+    ...(Object.keys(a) as LavernePartId[]),
+    ...(Object.keys(b) as LavernePartId[]),
+  ])
+  for (const k of keys) {
+    const pa: BonePoseOffset = a[k] ?? {}
+    const pb: BonePoseOffset = b[k] ?? {}
+    out[k] = {
+      tx: lerp(pa.tx ?? 0, pb.tx ?? 0, t),
+      ty: lerp(pa.ty ?? 0, pb.ty ?? 0, t),
+      rot: lerp(pa.rot ?? 0, pb.rot ?? 0, t),
+      scaleX: lerp(pa.scaleX ?? 1, pb.scaleX ?? 1, t),
+      scaleY: lerp(pa.scaleY ?? 1, pb.scaleY ?? 1, t),
+      pivotX: pb.pivotX ?? pa.pivotX,
+      pivotY: pb.pivotY ?? pa.pivotY,
+    }
+  }
+  return out
+}
+
+const DANCE_CYCLE_SEC = 0.9375 // 128 BPM (2 beats = 0.9375s per smooth Pose A <-> Pose B bounce cycle)
+
+/**
+ * Exact BongBong Dance Pose A (Torso rotates LEFT — matches `bongdanceL.gif`):
+ * - Upper leg L & R pivoted at TOP (hip); Lower leg L & R pivoted at BOTTOM (ankle/foot).
+ * - Right arm rotates UP; Left arm rotates DOWN (preserving upward-tilted forearm/hand).
+ */
+const BONGBONG_POSE_A: RigPoseMap = {
+  torso: { pivotX: 259, pivotY: 254, tx: -7, ty: -4, rot: -11 },
+  weapon: { tx: 0, ty: 0, rot: 0 },
+  cloak_l: { tx: 0, ty: 0, rot: 0 },
+  cloak_r: { tx: 0, ty: 0, rot: 0 },
+  head: { tx: -1, ty: -1, rot: -11, scaleX: 1.04, scaleY: 0.96 },
+  back_hair: { rot: -8 },
+  front_hair: { rot: 0 },
+  upper_leg_l: { pivotX: 228, pivotY: 404, rot: 18 }, // top hip pivot -> rotates left
+  lower_leg_l: { pivotX: 234, pivotY: 502, tx: 0, ty: 0, rot: -12 }, // bottom ankle pivot -> rotates left
+  upper_leg_r: { pivotX: 280, pivotY: 400, rot: -18 }, // top hip pivot -> rotates right
+  lower_leg_r: { pivotX: 292, pivotY: 502, tx: 0, ty: 0, rot: -10 }, // bottom ankle pivot -> rotates left
+  upper_arm_r: { rot: -82 }, // Right arm rotates UP
+  lower_arm_r: { rot: -42 },
+  hand_r: { rot: -16 },
+  upper_arm_l: { rot: 12 }, // Left arm rotates DOWN
+  lower_arm_l: { rot: 34 },
+  hand_l: { rot: 12 },
+}
+
+/**
+ * Exact BongBong Dance Pose B (Torso rotates RIGHT — matches `bongdanceR.gif`):
+ * - Upper leg L (top hip pivot) rotates right; Lower leg L (bottom ankle pivot) rotates
+ *   left MORE + translates UP cleanly connected to parented Upper leg L.
+ * - Upper leg R (top hip pivot) rotates left; Lower leg R (bottom ankle pivot) rotates right.
+ * - Right arm rotates DOWN (rendered above `20_front_hair.png` in z-index); Left arm rotates UP.
+ */
+const BONGBONG_POSE_B: RigPoseMap = {
+  torso: { pivotX: 259, pivotY: 254, tx: 7, ty: -4, rot: 11 },
+  weapon: { tx: 0, ty: 0, rot: 0 },
+  cloak_l: { tx: 0, ty: 0, rot: 0 },
+  cloak_r: { tx: 0, ty: 0, rot: 0 },
+  head: { tx: 1, ty: -1, rot: 11, scaleX: 0.96, scaleY: 1.04 },
+  back_hair: { rot: 8 },
+  front_hair: { rot: 0 },
+  upper_leg_l: { pivotX: 228, pivotY: 404, rot: -18 }, // top hip pivot -> rotates right
+  lower_leg_l: { pivotX: 234, pivotY: 502, tx: 12, ty: -12, rot: -24 }, // bottom ankle pivot -> rotates left MORE + translates UP
+  upper_leg_r: { pivotX: 280, pivotY: 400, rot: 14 }, // top hip pivot -> rotates left
+  lower_leg_r: { pivotX: 292, pivotY: 502, tx: 0, ty: 0, rot: 14 }, // bottom ankle pivot -> rotates right
+  upper_arm_r: { rot: -12 }, // Right arm rotates DOWN (z-index boosted above 20_front_hair)
+  lower_arm_r: { rot: -42 },
+  hand_r: { rot: -16 },
+  upper_arm_l: { rot: 86 }, // Left arm rotates UP
+  lower_arm_l: { rot: 42 },
+  hand_l: { rot: 16 },
+}
 
 /**
  * Pure procedural 2D bone pose generator for Agent Laverne's 20-part FK rig.
@@ -79,107 +159,30 @@ export function computeLavernePose(input: PoseInput): RigPoseMap {
   }
 
   if (state === 'DANCE') {
-    // =========================================================================
-    // SMOOTH, BOUNCY CONTINUOUS 128 BPM DANCE (ZERO PAUSES OR STOPS!)
-    // - Torso pivot moved to TOP (neck/shoulder line: 259, 254) so hips sway
-    //   smoothly side-to-side like a pendulum while cloak stays glued to collar.
-    // - Upper & Lower Leg pivots moved to BOTTOM (feet planted firmly at
-    //   y=502, knees at y=446) via bottom-up parentOverride so legs sway & bend
-    //   cleanly with the hips without sliding off the floor.
-    // - Continuous bouncy trigonometric arms with follow-through phase lag and
-    //   lower arms tilted more upward.
-    // - Rhythmic beat-synced face/head squash-and-stretch (scaleX/Y ~0.94–1.05).
-    // =========================================================================
+    // Continuous bouncy ease-in-out between exact BongBong Pose A & Pose B (zero stops!)
     const omega = (t / DANCE_CYCLE_SEC) * Math.PI * 2
-    const sway = Math.sin(omega) // full left-right groove wave (-1..+1)
-    const swayCos = Math.cos(omega)
-    const beatBounce = Math.abs(Math.sin(omega * 2)) // double-time 128 BPM bounce (0..1)
-    const beatPulse = Math.sin(omega * 2 - 0.35) // smooth squash-and-stretch wave (-1..+1)
+    const blend = 0.5 - 0.5 * Math.cos(omega) // 0 = Pose A, 1 = Pose B, smooth continuous curve
+    const blended = lerpPose(BONGBONG_POSE_A, BONGBONG_POSE_B, blend)
 
-    // Hip pendulum rotation around TOP of torso (y = 254) + lively vertical bounce
-    const torsoRot = sway * 11.5
-    const torsoTx = sway * 9
-    const torsoTy = -beatBounce * 13 + 3
+    // Rhythmic double-time vertical beat bounce + subtle face squash synced to every transition
+    const beatHop = -Math.abs(Math.sin(omega)) * 10
+    const faceSquash = Math.sin(omega * 2 - 0.3) * 0.025
 
-    // Cute rhythmic squash-and-stretch on head/face (scaleX/scaleY ~ 0.94..1.05)
-    const headScaleY = 1.0 + beatPulse * 0.05
-    const headScaleX = 1.0 - beatPulse * 0.055
-
-    // Continuous non-stop arm waves (higher upward lower-arm tilt + elastic follow-through)
-    const leftArmSwing = 60 + sway * 34 + Math.sin(omega * 2) * 9
-    const leftForearmTilt = 46 + Math.sin(omega - 0.45) * 18 + Math.cos(omega * 2) * 7
-    const leftHandFlip = 18 + Math.sin(omega - 0.85) * 14
-
-    const rightArmSwing = -60 + sway * 34 - Math.sin(omega * 2) * 9
-    const rightForearmTilt = -46 + Math.sin(omega - 0.45) * 18 - Math.cos(omega * 2) * 7
-    const rightHandFlip = -18 + Math.sin(omega - 0.85) * 14
-
-    // Planted-foot bottom-up leg sway & knee bend synchronized to hip pendulum
-    const shinSway = -sway * 7.5
-    const kneeBendL = sway * 10 + (1 - beatBounce) * 5
-    const kneeBendR = sway * 10 - (1 - beatBounce) * 5
-    const kneeSquashY = (1 - beatBounce) * 4
-
-    return {
-      torso: {
-        pivotX: 259,
-        pivotY: 254, // TOP of torso (neck/shoulder line) -> smooth hip pendulum!
-        tx: torsoTx,
-        ty: torsoTy,
-        rot: torsoRot,
-      },
-      weapon: { tx: 0, ty: 0, rot: 0 },
-      cloak_l: { tx: 0, ty: 0, rot: 0 },
-      cloak_r: { tx: 0, ty: 0, rot: 0 },
-      head: {
-        tx: swayCos * 1.5,
-        ty: -beatBounce * 4,
-        rot: -sway * 13.5 + Math.sin(omega * 2) * 3.2,
-        scaleX: headScaleX,
-        scaleY: headScaleY,
-      },
-      back_hair: { rot: sway * 11 + Math.sin(omega - 0.6) * 5 },
-      front_hair: { rot: 0 },
-      upper_arm_l: { rot: leftArmSwing },
-      lower_arm_l: { rot: leftForearmTilt },
-      hand_l: { rot: leftHandFlip },
-      upper_arm_r: { rot: rightArmSwing },
-      lower_arm_r: { rot: rightForearmTilt },
-      hand_r: { rot: rightHandFlip },
-      // Bottom-pivoted planted legs: lower_leg pivots at the floor (foot), upper_leg pivots at bottom (knee)
-      lower_leg_l: {
-        parentOverride: null,
-        pivotX: 234,
-        pivotY: 502,
-        tx: 0,
-        ty: kneeSquashY * 0.4,
-        rot: shinSway,
-      },
-      upper_leg_l: {
-        parentOverride: 'lower_leg_l',
-        pivotX: 236,
-        pivotY: 448,
-        tx: 0,
-        ty: kneeSquashY * 0.6,
-        rot: kneeBendL,
-      },
-      lower_leg_r: {
-        parentOverride: null,
-        pivotX: 292,
-        pivotY: 502,
-        tx: 0,
-        ty: kneeSquashY * 0.4,
-        rot: shinSway,
-      },
-      upper_leg_r: {
-        parentOverride: 'lower_leg_r',
-        pivotX: 288,
-        pivotY: 446,
-        tx: 0,
-        ty: kneeSquashY * 0.6,
-        rot: kneeBendR,
-      },
+    if (blended.torso) {
+      blended.torso = {
+        ...blended.torso,
+        ty: (blended.torso.ty ?? 0) + beatHop,
+      }
     }
+    if (blended.head) {
+      blended.head = {
+        ...blended.head,
+        ty: (blended.head.ty ?? 0) + beatHop * 0.25,
+        scaleX: (blended.head.scaleX ?? 1) - faceSquash,
+        scaleY: (blended.head.scaleY ?? 1) + faceSquash,
+      }
+    }
+    return blended
   }
 
   if (state === 'WALK') {
@@ -214,7 +217,6 @@ export function computeLavernePose(input: PoseInput): RigPoseMap {
   }
 
   if (state === 'WORK') {
-    // BongBong Work Clipboard & Pen Writing Pose (props parented strictly to holding hands)
     const scribble = Math.sin(t * 15.5)
     const lineSweep = Math.sin(t * 3.8)
     const nod = Math.sin(t * 4.6)
@@ -227,11 +229,9 @@ export function computeLavernePose(input: PoseInput): RigPoseMap {
       head: { ty: 3 + nod * 2.6, rot: -5.5 + nod * 5.2 },
       back_hair: { rot: -nod * 3.5 + Math.sin(t * 2.4) * 2.5 },
       front_hair: { rot: 0 },
-      // Left arm raised steadily holding the clipboard
       upper_arm_l: { rot: 36 + Math.sin(t * 2.8) * 2.5 },
       lower_arm_l: { rot: 22 },
       hand_l: { rot: -8 },
-      // Right arm lifted across scribbling briskly with pen
       upper_arm_r: { rot: 54 + lineSweep * 5 + scribble * 4.5 },
       lower_arm_r: { rot: 34 + scribble * 9.5 },
       hand_r: { rot: -12 + scribble * 12 },
@@ -297,11 +297,7 @@ export function computeLavernePose(input: PoseInput): RigPoseMap {
 
   if (state === 'TALK') {
     if (talkVariant === 1) {
-      // =======================================================================
-      // TALKING 1 — THINKING POSE
-      // Left arm lifts smoothly so hand_l touches near her head/chin like she's
-      // thinking, paired with subtle head tilt, gentle breathing, and lip-sync.
-      // =======================================================================
+      // TALKING 1 — THINKING POSE (paired with `15_eyes_battle.png` in LaverneStage)
       const breath = Math.sin(t * 2.4)
       const ponder = Math.sin(t * 1.85)
       const fingerTap = Math.sin(t * 4.4)
@@ -320,48 +316,42 @@ export function computeLavernePose(input: PoseInput): RigPoseMap {
         },
         back_hair: { rot: -ponder * 2.4 },
         front_hair: { rot: 0 },
-        // Left arm lifts cleanly to rest hand near chin/cheek
         upper_arm_l: { rot: 70 + breath * 2.5 },
         lower_arm_l: { rot: 54 + fingerTap * 2.5 },
         hand_l: { rot: 16 + fingerTap * 4.5 },
-        // Right arm rests relaxed at her side
         upper_arm_r: { rot: -5 + breath * 2.2 },
         lower_arm_r: { rot: -10 + Math.cos(t * 2.4) * 2.5 },
         hand_r: { rot: -4 },
       }
     }
 
-    // =========================================================================
-    // TALKING 2 — BOUNCY UPWARD TALK
-    // Crisper, bouncier energetic pose (less wavy) with head and upper body
-    // tilting slightly upward as she speaks.
-    // =========================================================================
-    const bounce = Math.abs(Math.sin(t * 5.6)) // crisp upbeat cadence
-    const snap = Math.pow(bounce, 0.78)
-    const accent = Math.sin(t * 2.8)
+    // TALKING 2 — Classic Talking Pose with subtle, reduced hand-wave amplitude
+    const breath = Math.sin(t * 2.6)
+    const gesture = Math.sin(t * 3.6)
+    const wristBeat = Math.sin(t * 5.0)
+    const headAccent = Math.sin(t * 2.6)
 
     return {
       torso: {
-        ty: -snap * 6.5,
-        rot: 3.4 + snap * 2.6,
+        ty: breath * 2.4,
+        rot: -1.8 + Math.sin(t * 1.8) * 1.8,
       },
       weapon: { tx: 0, ty: 0, rot: 0 },
       cloak_l: { tx: 0, ty: 0, rot: 0 },
       cloak_r: { tx: 0, ty: 0, rot: 0 },
       head: {
-        ty: -2.2 - snap * 3.0,
-        rot: 7.2 + snap * 3.8, // head tilted slightly upward as she speaks
-        scaleX: 1 - snap * 0.025,
-        scaleY: 1 + snap * 0.028,
+        ty: Math.sin(t * 3.6 - 0.4) * 1.8,
+        rot: headAccent * 4.6,
       },
-      back_hair: { rot: -4 - snap * 4.2 },
+      back_hair: { rot: -headAccent * 2.8 },
       front_hair: { rot: 0 },
-      upper_arm_l: { rot: 46 + snap * 14 + accent * 3 },
-      lower_arm_l: { rot: 34 + snap * 11 },
-      hand_l: { rot: 12 + snap * 6 },
-      upper_arm_r: { rot: -32 - snap * 12 + accent * 3 },
-      lower_arm_r: { rot: -26 - snap * 10 },
-      hand_r: { rot: -8 - snap * 5 },
+      // Subtle reduced talking hand gesture (not overly wavy!)
+      upper_arm_r: { rot: 46 + gesture * 5.5 },
+      lower_arm_r: { rot: 22 + Math.cos(t * 3.6) * 5.5 },
+      hand_r: { rot: -10 + wristBeat * 4.5 },
+      upper_arm_l: { rot: 8 + Math.sin(t * 2.2 + 0.8) * 3 },
+      lower_arm_l: { rot: 12 + Math.cos(t * 2.2) * 3.5 },
+      hand_l: { rot: Math.sin(t * 2.2) * 2.5 },
     }
   }
 

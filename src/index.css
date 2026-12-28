@@ -563,45 +563,37 @@
    ============================================================ */
 @keyframes title-branch-sweep {
   0% {
-    clip-path: polygon(0% 100%, 0% 100%, 0% 100%, 0% 100%);
-    opacity: 0.25;
-  }
-  25% {
-    clip-path: polygon(0% 52%, 48% 58%, 40% 100%, 0% 100%);
-    opacity: 1;
+    clip-path: inset(0% 100% 0% 0%);
   }
   100% {
-    clip-path: polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%);
-    opacity: 1;
+    clip-path: inset(0% 0% 0% 0%);
   }
 }
 
 @keyframes title-sky-reveal {
   0% {
     opacity: 0;
-    transform: translate3d(24px, -24px, 0) scale(1.03);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 @keyframes title-logo-slide {
   0% {
     opacity: 0;
-    transform: translate3d(-44px, 8px, 0);
+    transform: translate3d(-44px, 0, 0) rotate(6.8deg);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: translate3d(0, 0, 0) rotate(6.8deg);
   }
 }
 
 @keyframes title-menu-fade {
   0% {
     opacity: 0;
-    transform: translate3d(0, 14px, 0);
+    transform: translate3d(0, 12px, 0);
   }
   100% {
     opacity: 1;
@@ -615,12 +607,12 @@
 
 .animate-title-sky {
   opacity: 0;
-  animation: title-sky-reveal 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.45s forwards;
+  animation: title-sky-reveal 0.8s ease-out 0.5s forwards;
 }
 
 .animate-title-logo {
   opacity: 0;
-  animation: title-logo-slide 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.4s forwards;
+  animation: title-logo-slide 0.78s cubic-bezier(0.22, 1, 0.36, 1) 0.45s forwards;
 }
 
 .animate-title-menu {
