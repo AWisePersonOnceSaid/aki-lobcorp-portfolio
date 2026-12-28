@@ -7,7 +7,15 @@ interface DepartmentHeaderProps {
   subtitle: string
   portraitSrc: string
   accentColor: string
-  hazardClass: 'hazard-yellow' | 'hazard-slate' | 'hazard-green' | 'hazard-amber' | 'hazard-blue'
+  hazardClass:
+    | 'hazard-yellow'
+    | 'hazard-slate'
+    | 'hazard-green'
+    | 'hazard-amber'
+    | 'hazard-blue'
+    | 'hazard-gold'
+    | 'hazard-silver'
+    | 'hazard-binah'
   rightBadge?: string
 }
 

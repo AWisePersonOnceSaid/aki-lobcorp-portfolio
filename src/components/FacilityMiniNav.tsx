@@ -4,24 +4,66 @@ import type { DepartmentId } from '../data/portfolioData'
 
 interface NavDepartment {
   id: DepartmentId
-  code: string
-  label: string
-  shortLabel: string
+  sephirah: string
+  roleLabel: string
   accent: string
+  layer: 'ASIYAH' | 'BRIAH' | 'ATZILUTH'
 }
 
-const NAV_DEPARTMENTS: NavDepartment[] = [
-  { id: 'control', code: '01', label: 'CONTROL TEAM', shortLabel: 'CONTROL', accent: '#F4F39E' },
+const LAYER_GROUPS: {
+  layer: 'ASIYAH' | 'BRIAH' | 'ATZILUTH'
+  layerAccent: string
+  items: NavDepartment[]
+}[] = [
   {
-    id: 'information',
-    code: '02',
-    label: 'INFORMATION TEAM',
-    shortLabel: 'INFO / PRICES',
-    accent: '#8E8AC4',
+    layer: 'ASIYAH',
+    layerAccent: '#F4F39E',
+    items: [
+      { id: 'control', sephirah: 'MALKUTH', roleLabel: 'Profile', accent: '#F4F39E', layer: 'ASIYAH' },
+      {
+        id: 'information',
+        sephirah: 'YESOD',
+        roleLabel: 'Pricing',
+        accent: '#9D7CF4',
+        layer: 'ASIYAH',
+      },
+      { id: 'safety', sephirah: 'NETZACH', roleLabel: 'TOS', accent: '#35C97B', layer: 'ASIYAH' },
+      { id: 'training', sephirah: 'HOD', roleLabel: 'Contact', accent: '#E68430', layer: 'ASIYAH' },
+    ],
   },
-  { id: 'security', code: '03', label: 'SECURITY TEAM', shortLabel: 'GALLERY', accent: '#35C97B' },
-  { id: 'welfare', code: '04', label: 'WELFARE TEAM', shortLabel: 'BULLETIN', accent: '#38A8F5' },
-  { id: 'training', code: '05', label: 'TRAINING TEAM', shortLabel: 'CONTACT', accent: '#E68430' },
+  {
+    layer: 'BRIAH',
+    layerAccent: '#2AE384',
+    items: [
+      {
+        id: 'central',
+        sephirah: 'TIPHERETH',
+        roleLabel: 'Gallery',
+        accent: '#EAB308',
+        layer: 'BRIAH',
+      },
+    ],
+  },
+  {
+    layer: 'ATZILUTH',
+    layerAccent: '#E2E8F0',
+    items: [
+      {
+        id: 'record',
+        sephirah: 'HOKMA',
+        roleLabel: 'Bulletin',
+        accent: '#CBD5E1',
+        layer: 'ATZILUTH',
+      },
+      {
+        id: 'extraction',
+        sephirah: 'BINAH',
+        roleLabel: 'Doodle',
+        accent: '#D4AF37',
+        layer: 'ATZILUTH',
+      },
+    ],
+  },
 ]
 
 interface FacilityMiniNavProps {
@@ -30,8 +72,8 @@ interface FacilityMiniNavProps {
 }
 
 /**
- * Sticky industrial sub-navigation bar pinned directly beneath TopHudBar
- * to jump smoothly between the 4 Asiyah Departments.
+ * Sticky 3-Layer Sephirot Tree Navigation Bar pinned directly beneath TopHudBar:
+ * Asiyah (Malkuth -> Yesod -> Netzach & Hod) | Briah (Tiphereth) | Atziluth (Hokma -> Binah).
  */
 export function FacilityMiniNav({ activeDepartment, onJump }: FacilityMiniNavProps) {
   const { deviceMode, isPC, playSfx } = useFacility()
@@ -53,47 +95,67 @@ export function FacilityMiniNav({ activeDepartment, onJump }: FacilityMiniNavPro
   return (
     <nav
       id="facility-mini-nav"
-      aria-label="Facility Departments Navigation"
-      className="sticky top-14 z-30 border-b border-[#333328] bg-[#0D0D0B]/95 backdrop-blur-xs"
+      aria-label="Sephirot 3-Layer Facility Navigation"
+      className="fixed inset-x-0 top-14 z-30 border-b border-[#333328] bg-[#0D0D0B]/95 backdrop-blur-xs"
     >
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2 sm:px-6">
-        <div className="flex flex-1 items-center gap-1.5 overflow-x-auto no-scrollbar sm:gap-2">
-          {NAV_DEPARTMENTS.map((dept) => {
-            const isActive = activeDepartment === dept.id
-            return (
-              <button
-                key={dept.id}
-                id={`nav-dept-${dept.id}`}
-                type="button"
-                onClick={() => {
-                  playSfx('click')
-                  onJump(dept.id)
-                }}
-                className={`clip-chamfer-sm inline-flex shrink-0 cursor-pointer items-center gap-2 border px-2.5 py-1.5 font-mono text-[11px] font-semibold tracking-[0.1em] uppercase transition-colors sm:px-3.5 ${
-                  isActive
-                    ? 'text-[#0A0A0A]'
-                    : 'border-[#333328] bg-[#141411] text-[#C8C794] hover:border-[#6C6B4E] hover:text-[#F4F39E]'
-                }`}
-                style={
-                  isActive
-                    ? {
-                        backgroundColor: dept.accent,
-                        borderColor: dept.accent,
-                      }
-                    : undefined
-                }
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-1.5 sm:px-6">
+        <div className="flex flex-1 items-center gap-1.5 overflow-x-auto no-scrollbar">
+          {LAYER_GROUPS.map((group, gIdx) => (
+            <div key={group.layer} className="flex shrink-0 items-center gap-1">
+              {gIdx > 0 && (
+                <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-[#3A3A2E]" />
+              )}
+              <span
+                className="hidden font-mono text-[9px] font-bold tracking-[0.14em] uppercase 2xl:inline"
+                style={{ color: group.layerAccent }}
               >
-                <span
-                  className="inline-block h-2 w-2 shrink-0"
-                  style={{
-                    backgroundColor: isActive ? '#0A0A0A' : dept.accent,
-                  }}
-                />
-                <span className="hidden lg:inline">{dept.label}</span>
-                <span className="lg:hidden">{dept.shortLabel}</span>
-              </button>
-            )
-          })}
+                {group.layer}
+              </span>
+              {group.items.map((dept) => {
+                const isActive = activeDepartment === dept.id
+                return (
+                  <button
+                    key={dept.id}
+                    id={`nav-dept-${dept.id}`}
+                    type="button"
+                    onClick={() => {
+                      playSfx('click')
+                      onJump(dept.id)
+                    }}
+                    className={`clip-chamfer-sm inline-flex shrink-0 cursor-pointer items-center gap-1 border px-2 py-1 font-mono text-[10px] font-semibold tracking-[0.06em] uppercase transition-colors ${
+                      isActive
+                        ? 'text-[#0A0A0A]'
+                        : 'border-[#333328] bg-[#141411] text-[#C8C794] hover:border-[#6C6B4E] hover:text-[#F4F39E]'
+                    }`}
+                    style={
+                      isActive
+                        ? {
+                            backgroundColor: dept.accent,
+                            borderColor: dept.accent,
+                          }
+                        : undefined
+                    }
+                  >
+                    <span
+                      className="inline-block h-1.5 w-1.5 shrink-0"
+                      style={{
+                        backgroundColor: isActive ? '#0A0A0A' : dept.accent,
+                      }}
+                    />
+                    <span className="hidden lg:inline">{dept.sephirah}</span>
+                    <span
+                      className={
+                        isActive ? 'text-[#0A0A0A]/80 font-bold' : 'text-[#9A9975]'
+                      }
+                    >
+                      <span className="hidden lg:inline">· </span>
+                      {dept.roleLabel}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          ))}
         </div>
 
         {/* Compact Live 3-Tier Device Mode Telemetry Chip */}
@@ -101,7 +163,7 @@ export function FacilityMiniNav({ activeDepartment, onJump }: FacilityMiniNavPro
           id="mininav-ispc-badge"
           data-device-mode={deviceMode}
           title={modeTitle}
-          className={`hidden shrink-0 items-center gap-1.5 border px-2.5 py-1 font-mono text-[10px] font-bold tracking-[0.12em] md:inline-flex ${
+          className={`hidden shrink-0 items-center gap-1.5 border px-2 py-1 font-mono text-[10px] font-bold tracking-[0.1em] xl:inline-flex ${
             isPC
               ? 'border-[#5C5B44] bg-[#161611] text-[#F4F39E]'
               : deviceMode === 'tablet'

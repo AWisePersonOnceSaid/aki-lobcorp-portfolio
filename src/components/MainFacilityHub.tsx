@@ -4,23 +4,37 @@ import type { CommissionTier, DepartmentId, GalleryItem } from '../data/portfoli
 import { AngelaDialogueOverlay } from './AngelaDialogueOverlay'
 import { ContainmentWorkModal } from './ContainmentWorkModal'
 import { FacilityBackdrop } from './FacilityBackdrop'
+import { FacilityFooter } from './FacilityFooter'
 import { FacilityMiniNav } from './FacilityMiniNav'
 import { GalleryLightboxModal } from './GalleryLightboxModal'
+import { LayerDividerBanner, TreeCircuitStem } from './LayerDividerBanner'
 import { OrdealBanner } from './OrdealBanner'
+import { SephirotMiniMap } from './SephirotMiniMap'
+import { CentralCommandSection } from './departments/CentralCommandSection'
 import { ControlTeamSection } from './departments/ControlTeamSection'
+import { ExtractionTeamSection } from './departments/ExtractionTeamSection'
 import { InformationTeamSection } from './departments/InformationTeamSection'
-import { SecurityTeamSection } from './departments/SecurityTeamSection'
+import { RecordTeamSection } from './departments/RecordTeamSection'
+import { SafetyTeamSection } from './departments/SafetyTeamSection'
 import { TrainingTeamSection } from './departments/TrainingTeamSection'
-import { WelfareTeamSection } from './departments/WelfareTeamSection'
 import { LaverneStage } from './laverne/LaverneStage'
 
-const DEPARTMENT_ORDER: DepartmentId[] = ['control', 'information', 'security', 'welfare', 'training']
+const DEPARTMENT_ORDER: DepartmentId[] = [
+  'control',
+  'information',
+  'safety',
+  'training',
+  'central',
+  'record',
+  'extraction',
+]
 
 /**
- * Main scrollable Lobotomy Corporation Facility Hub portfolio page.
- * Houses the 4 Asiyah Departments, sticky jump navigation, Containment Unit
- * Work mini-game modal, Gallery Lightbox, Ordeal banner, Angela VN overlay,
- * and strictly PC-only interactive Agent Laverne page doll + roaming Ordeals.
+ * Main scrollable Lobotomy Corporation Facility Hub aligned to all 3 canon
+ * Sephirot Tree layers:
+ * - ASIYAH LAYER (Yellow): Malkuth (Profile) -> Yesod (Pricing) -> Netzach (TOS) & Hod (Contact)
+ * - BRIAH LAYER (Green): Tiphereth (Central Command Gold Art Gallery)
+ * - ATZILUTH LAYER (Silver/White): Hokma (Record Bulletin) -> Binah (Extraction 800x500 Doodle Drop)
  */
 export function MainFacilityHub() {
   const {
@@ -75,7 +89,7 @@ export function MainFacilityHub() {
       },
       {
         rootMargin: '-120px 0px -45% 0px',
-        threshold: [0.15, 0.35, 0.6],
+        threshold: [0.1, 0.3, 0.55],
       },
     )
 
@@ -117,28 +131,115 @@ export function MainFacilityHub() {
   }, [])
 
   return (
-    <div id="main-facility-hub" className="relative min-h-screen w-full pt-14 text-[#F4F39E]">
+    <div id="main-facility-hub" className="relative min-h-screen w-full pt-[96px] text-[#F4F39E]">
       {/* Official Asiyah -> Briah -> Atziluth Scrolling Layer Backgrounds */}
       <FacilityBackdrop />
 
-      {/* Sticky 4-Department Mini-Nav Bar */}
+      {/* Sticky 3-Layer Sephirot Mini-Nav Bar */}
       <FacilityMiniNav activeDepartment={activeDepartment} onJump={handleJumpToDepartment} />
 
-      {/* Main Scrollable Facility Canvas */}
-      <main className="relative z-10 mx-auto max-w-7xl space-y-16 px-4 py-8 sm:space-y-20 sm:px-6 sm:py-10 lg:px-8">
+      {/* Sleek Clickable Sephirot Tree Mini-Map on Wide Desktops */}
+      <SephirotMiniMap activeDepartment={activeDepartment} onJump={handleJumpToDepartment} />
+
+      {/* Main Scrollable 3-Layer Sephirot Tree Canvas */}
+      <main className="relative z-10 mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+        {/* Continuous Subtle Glowing Tree-of-Life Spine Line down the Background */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-12 bottom-36 left-1/2 -z-10 hidden w-px -translate-x-1/2 lg:block"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(244,243,158,0.45) 0%, rgba(157,124,244,0.35) 26%, rgba(42,227,132,0.4) 55%, rgba(226,232,240,0.4) 80%, rgba(212,175,55,0.4) 100%)',
+            boxShadow: '0 0 14px rgba(244,243,158,0.22)',
+          }}
+        />
+
+        {/* ============================================================
+            LAYER 01: ASIYAH LAYER (Top — Yellow)
+           ============================================================ */}
+        <LayerDividerBanner
+          id="layer-asiyah"
+          layerIndex="01"
+          title="ASIYAH LAYER"
+          subtitle="Control (Malkuth) • Information (Yesod) • Safety (Netzach) & Training (Hod)"
+          accent="#F4F39E"
+          glow="rgba(244, 243, 158, 0.35)"
+          bgTint="rgba(20, 20, 12, 0.94)"
+        />
+
+        {/* 1. Top Center — CONTROL TEAM (Malkuth) */}
         <ControlTeamSection onJump={handleJumpToDepartment} />
+
+        <TreeCircuitStem color="#F4F39E" variant="straight" />
+
+        {/* 2. Upper Center — INFORMATION TEAM (Yesod — Pricing Containment Units) */}
         <InformationTeamSection onSelectTier={setSelectedTier} />
 
+        {/* First-scroll Ordeal trigger sentinel right after Information Team */}
         <div
           ref={ordealSentinelRef}
           id="ordeal-scroll-sentinel"
           aria-hidden="true"
-          className="h-2 w-full"
+          className="h-1 w-full"
         />
 
-        <SecurityTeamSection onOpenLightbox={handleOpenLightbox} />
-        <WelfareTeamSection />
-        <TrainingTeamSection />
+        <TreeCircuitStem color="#9D7CF4" variant="split" />
+
+        {/* 3. Lower Asiyah Balanced 2-Column Branch Row: Safety (Netzach, Left) & Training (Hod, Right) */}
+        <div className="mt-6 grid grid-cols-1 items-stretch gap-6 lg:mt-0 lg:grid-cols-2">
+          <SafetyTeamSection />
+          <TrainingTeamSection />
+        </div>
+
+        <TreeCircuitStem color="#2AE384" variant="merge" />
+
+        {/* ============================================================
+            LAYER 02: BRIAH LAYER (Middle — Green)
+           ============================================================ */}
+        <div className="mt-8 lg:mt-2">
+          <LayerDividerBanner
+            id="layer-briah"
+            layerIndex="02"
+            title="BRIAH LAYER"
+            subtitle="Central Command Team (Tiphereth) — Art Gallery Archive"
+            accent="#2AE384"
+            glow="rgba(42, 227, 132, 0.36)"
+            bgTint="rgba(9, 22, 15, 0.94)"
+          />
+        </div>
+
+        {/* 4. Center Full-Width — CENTRAL COMMAND TEAM (Tiphereth — Gold Gallery) */}
+        <CentralCommandSection onOpenLightbox={handleOpenLightbox} />
+
+        <TreeCircuitStem color="#E2E8F0" variant="straight" />
+
+        {/* ============================================================
+            LAYER 03: ATZILUTH LAYER (Bottom — Silver/White)
+           ============================================================ */}
+        <div className="mt-6 lg:mt-2">
+          <LayerDividerBanner
+            id="layer-atziluth"
+            layerIndex="03"
+            title="ATZILUTH LAYER"
+            subtitle="Record Team (Hokma — Bulletin) • Extraction Team (Binah — 800×500 Doodle Drop)"
+            accent="#E2E8F0"
+            glow="rgba(226, 232, 240, 0.36)"
+            bgTint="rgba(15, 19, 24, 0.94)"
+          />
+        </div>
+
+        {/* 5. Full-Width — RECORD TEAM (Hokma — Anonymous Feedback Bulletin) */}
+        <RecordTeamSection />
+
+        <TreeCircuitStem color="#D4AF37" variant="straight" />
+
+        {/* 6. Full-Width — EXTRACTION TEAM (Binah — Spacious 800×500 Doodle Drop) */}
+        <div className="mt-4 lg:mt-0">
+          <ExtractionTeamSection />
+        </div>
+
+        {/* Bottom Facility Footer */}
+        <FacilityFooter />
       </main>
 
       {/* Containment Unit "Work" Mini-Game Modal */}
@@ -167,7 +268,7 @@ export function MainFacilityHub() {
       {/* Desktop (Full) & Tablet >=768px Landscape (Lite Touch Mode) Laverne Rig & Ordeals */}
       {supportsLaverne && showSprite && <LaverneStage liteMode={deviceMode === 'tablet'} />}
 
-      {/* DAWN OF CRIMSON Ordeal Cutscene & Suppression Strip */}
+      {/* DAWN OF CRIMSON/AMBER/GREEN/VIOLET Ordeal Cutscene & Suppression Strip */}
       <OrdealBanner />
 
       {/* Day 19-Style Angela Visual Novel Dialogue Overlay */}

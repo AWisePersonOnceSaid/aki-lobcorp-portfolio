@@ -1,28 +1,22 @@
 import { useState } from 'react'
-import {
-  Check,
-  Copy,
-  ExternalLink,
-  MessageSquare,
-  RotateCcw,
-  Share2,
-} from 'lucide-react'
+import { Check, Copy, ExternalLink, MessageSquare, Share2 } from 'lucide-react'
 import { useFacility } from '../../context/useFacility'
 import { LOBCORP_ASSETS } from '../../data/portfolioData'
 import { DepartmentHeader } from '../DepartmentHeader'
 
 /**
- * TRAINING TEAM (Contact & Order) + Fan-Made Project Moon Footer Disclaimer
+ * TRAINING TEAM (Hod — Lower Asiyah Right Branch)
+ * Contact & Social Links (Discord copy-to-clipboard, X, TikTok, Facebook)
+ * paired symmetrically beside Safety Team (Netzach) in Lower Asiyah.
  */
 export function TrainingTeamSection() {
-  const { portfolioData, playSfx, rebootFacility, isPC, viewport } = useFacility()
+  const { portfolioData, playSfx } = useFacility()
   const [copiedId, setCopiedId] = useState<string | null>(null)
 
   const handleCopy = async (id: string, value: string) => {
     try {
       await navigator.clipboard.writeText(value)
     } catch {
-      // Safe fallback for restricted clipboard contexts
       const textarea = document.createElement('textarea')
       textarea.value = value
       textarea.style.position = 'fixed'
@@ -49,10 +43,10 @@ export function TrainingTeamSection() {
       id="dept-training"
       data-department="training"
       aria-labelledby="training-team-heading"
-      className="scroll-mt-32"
+      className="flex h-full scroll-mt-32 flex-col"
     >
       <DepartmentHeader
-        code="DEPT-04 // ASIYAH-EAST"
+        code="ASIYAH-EAST // RIGHT BRANCH"
         teamName="TRAINING TEAM"
         sephirahName="HOD"
         subtitle="Commission Order Dispatch, Direct Contact & Social Channels"
@@ -66,8 +60,8 @@ export function TrainingTeamSection() {
         Training Team — Contact and Order Links
       </h2>
 
-      {/* Contact Cards Grid */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+      {/* Contact Cards Balanced 2-Column Grid inside Right Asiyah Branch */}
+      <div className="grid flex-1 grid-cols-1 gap-3.5 sm:grid-cols-2">
         {portfolioData.socials.map((social) => {
           const isDiscord = Boolean(social.copyValue)
           const isCopied = copiedId === social.id
@@ -77,7 +71,7 @@ export function TrainingTeamSection() {
               <div
                 key={social.id}
                 id="contact-card-discord"
-                className="relative flex flex-col justify-between border-2 border-[#E68430] bg-[#16120D] p-4 shadow-[0_0_28px_rgba(230,132,48,0.16)] md:col-span-2 lg:col-span-1"
+                className="relative flex flex-col justify-between border-2 border-[#E68430] bg-[#16120D] p-4 shadow-[0_0_28px_rgba(230,132,48,0.16)] sm:col-span-2"
               >
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -85,12 +79,12 @@ export function TrainingTeamSection() {
                       <MessageSquare className="h-4 w-4" />
                       {social.platform}
                     </span>
+                    {social.badge && (
+                      <span className="inline-block whitespace-nowrap bg-[#2AE384] px-2 py-0.5 font-mono text-[10px] font-bold tracking-[0.08em] text-[#0A0A0A] uppercase">
+                        {social.badge}
+                      </span>
+                    )}
                   </div>
-                  {social.badge && (
-                    <div className="mt-2 inline-block whitespace-nowrap bg-[#2AE384] px-2 py-0.5 font-mono text-[10px] font-bold tracking-[0.08em] text-[#0A0A0A] uppercase">
-                      {social.badge}
-                    </div>
-                  )}
 
                   <div className="mt-3 font-display text-2xl font-bold tracking-[0.06em] text-[#F4F39E]">
                     {social.handle}
@@ -163,41 +157,6 @@ export function TrainingTeamSection() {
           )
         })}
       </div>
-
-      {/* Facility Footer & Project Moon Fan-Made Disclaimer */}
-      <footer className="mt-10 border-t-2 border-[#38382C] bg-[#0C0C0A] pt-5">
-        <div className="flex flex-col justify-between gap-4 px-1 pb-5 sm:flex-row sm:items-center">
-          <div className="space-y-1 font-mono text-[11px]">
-            <div className="font-bold tracking-[0.14em] text-[#F4F39E] uppercase">
-              AKI SATO PORTFOLIO FACILITY // CREDIT: {portfolioData.profile.creditHandle}
-            </div>
-            <p className="max-w-2xl leading-relaxed text-[#87865B]">
-              Fan-made portfolio interface inspired by{' '}
-              <span className="text-[#C8C794]">Lobotomy Corporation</span> by{' '}
-              <span className="text-[#F4F39E]">Project Moon</span>. All original character artwork
-              and commission pieces belong to Aki Sato; Lobotomy Corporation universe &amp; UI
-              inspiration credited to Project Moon.
-            </p>
-            <div className="pt-1 text-[10px] text-[#6E6D4B]">
-              TERMINAL DIAGNOSTIC: isPC = {isPC ? 'TRUE' : 'FALSE'} ({viewport.width}×
-              {viewport.height}px) • LAVERNE PAGE DOLL:{' '}
-              {isPC ? 'ARMED FOR NEXT PHASE' : 'DISABLED ON NON-PC'}
-            </div>
-          </div>
-
-          <button
-            id="replay-boot-button"
-            type="button"
-            onClick={rebootFacility}
-            className="clip-chamfer-sm inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 border border-[#5C5B44] bg-[#161612] px-4 py-2.5 font-mono text-xs font-semibold tracking-[0.12em] text-[#F4F39E] uppercase transition-colors hover:border-[#E63946] hover:bg-[#E63946] hover:text-[#0A0A0A]"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            REPLAY BOOT SCREEN
-          </button>
-        </div>
-
-        <div className="h-2.5 w-full hazard-yellow opacity-75" />
-      </footer>
     </section>
   )
 }

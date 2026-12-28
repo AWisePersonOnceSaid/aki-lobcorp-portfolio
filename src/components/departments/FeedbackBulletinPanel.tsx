@@ -438,7 +438,7 @@ export function FeedbackBulletinPanel() {
       setReplyingTo(null)
       clearAttachment()
       playSfx('copySuccess')
-      setSuccessMsg('Feedback logged to the Welfare Team bulletin!')
+      setSuccessMsg('Feedback logged to the Record Team bulletin!')
       window.setTimeout(() => setSuccessMsg(null), 4000)
     } catch (err) {
       setWarningMsg(
@@ -451,22 +451,22 @@ export function FeedbackBulletinPanel() {
 
   return (
     <div
-      id="welfare-feedback-bulletin"
-      className="flex flex-col border-2 border-[#38A8F5]/75 bg-[#0C0F12]/95"
+      id="record-feedback-bulletin"
+      className="flex flex-col border-2 border-[#94A3B8]/75 bg-[#0C0F13]/95 shadow-[0_0_32px_rgba(203,213,225,0.1)]"
     >
       {/* Panel Header */}
-      <div className="flex items-center justify-between border-b border-[#263440] bg-[#10161D] px-4 py-3">
-        <div className="flex items-center gap-2">
-          <MessageSquare className="h-4 w-4 text-[#38A8F5]" />
+      <div className="flex items-center justify-between border-b border-[#2C3642] bg-[#11161D] px-5 py-3">
+        <div className="flex items-center gap-2.5">
+          <MessageSquare className="h-4 w-4 text-[#CBD5E1]" />
           <div>
-            <h3 className="font-display text-lg font-bold tracking-[0.08em] text-[#F4F39E] uppercase">
-              FEEDBACK BULLETIN
+            <h3 className="font-display text-lg font-bold tracking-[0.08em] text-[#F1F5F9] uppercase">
+              ANONYMOUS FEEDBACK BULLETIN
             </h3>
-            <p className="font-mono text-[11px] text-[#8BBCE0]">Comment your feedback here.</p>
+            <p className="font-mono text-[11px] text-[#94A3B8]">Comment your feedback here.</p>
           </div>
         </div>
-        <span className="border border-[#38A8F5]/60 bg-[#0A131C] px-2 py-0.5 font-mono text-[10px] font-bold text-[#7BC4FA] uppercase">
-          {comments.length} {comments.length === 1 ? 'POST' : 'POSTS'}
+        <span className="border border-[#94A3B8]/65 bg-[#0B1016] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#CBD5E1] uppercase">
+          {comments.length} {comments.length === 1 ? 'RECORD' : 'RECORDS'}
         </span>
       </div>
 

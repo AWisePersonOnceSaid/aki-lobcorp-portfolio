@@ -8,11 +8,11 @@ import {
   type GalleryCategory,
   type GalleryItem,
 } from '../../data/portfolioData'
+import { assetUrl } from '../../utils/assetUrl'
 import { DepartmentHeader } from '../DepartmentHeader'
 import { LaverneCompositePreview } from '../LaverneCompositePreview'
-import { assetUrl } from '../../utils/assetUrl'
 
-interface SecurityTeamSectionProps {
+interface CentralCommandSectionProps {
   onOpenLightbox: (item: GalleryItem, filteredList: GalleryItem[]) => void
 }
 
@@ -22,16 +22,16 @@ function GalleryArtworkPreview({ item }: { item: GalleryItem }) {
 
   if (item.useLaverneComposite) {
     return (
-      <div className="relative flex h-52 w-full items-center justify-center bg-[#090B09] p-3 overflow-hidden">
+      <div className="relative flex h-56 w-full items-center justify-center overflow-hidden bg-[#0B0A07] p-3">
         <div
-          className="pointer-events-none absolute inset-0 opacity-20"
+          className="pointer-events-none absolute inset-0 opacity-22"
           style={{
             background:
-              'radial-gradient(circle at center, rgba(53,201,123,0.45) 0%, transparent 70%)',
+              'radial-gradient(circle at center, rgba(234,179,8,0.42) 0%, transparent 72%)',
           }}
         />
         <LaverneCompositePreview className="h-44 w-44" label={item.title} />
-        <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 border border-[#35C97B]/60 bg-[#0A0A0A]/90 px-2 py-0.5 font-mono text-[10px] text-[#35C97B]">
+        <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 border border-[#EAB308]/70 bg-[#0A0A0A]/90 px-2 py-0.5 font-mono text-[10px] text-[#FACC15]">
           <Layers className="h-3 w-3" />
           20 ACTIVE LAYERS • 24-FILE RIG
         </span>
@@ -41,7 +41,7 @@ function GalleryArtworkPreview({ item }: { item: GalleryItem }) {
 
   if (item.imageUrl && !imageFailed) {
     return (
-      <div className="relative h-52 w-full bg-[#090B09] overflow-hidden">
+      <div className="relative h-56 w-full overflow-hidden bg-[#0B0A07]">
         <img
           src={assetUrl(item.imageUrl)}
           alt={item.title}
@@ -55,20 +55,20 @@ function GalleryArtworkPreview({ item }: { item: GalleryItem }) {
   }
 
   return (
-    <div className="relative flex h-52 w-full flex-col items-center justify-center bg-[#090A09] px-5 text-center overflow-hidden">
+    <div className="relative flex h-56 w-full flex-col items-center justify-center overflow-hidden bg-[#0B0A07] px-5 text-center">
       <div
         className="pointer-events-none absolute inset-0 opacity-15"
         style={{
           background: `radial-gradient(circle at center, ${riskStyle.bg} 0%, transparent 72%)`,
         }}
       />
-      <div className="relative flex h-12 w-12 items-center justify-center border border-[#3A3A2E] bg-[#12120E]">
-        <ImageIcon className="h-5 w-5 text-[#A9A86D]" />
+      <div className="relative flex h-12 w-12 items-center justify-center border border-[#4D3F16] bg-[#14110A]">
+        <ImageIcon className="h-5 w-5 text-[#EAB308]" />
       </div>
-      <div className="relative mt-3 font-mono text-[10px] font-bold tracking-[0.16em] text-[#35C97B] uppercase">
+      <div className="relative mt-3 font-mono text-[10px] font-bold tracking-[0.16em] text-[#FACC15] uppercase">
         ARCHIVE SLOT READY // {item.category}
       </div>
-      <div className="relative mt-1 max-w-full truncate font-mono text-[10px] text-[#87865B]">
+      <div className="relative mt-1 max-w-full truncate font-mono text-[10px] text-[#9A8B57]">
         {item.placeholderSlot ?? 'public/assets/portfolio/'}
       </div>
     </div>
@@ -76,10 +76,10 @@ function GalleryArtworkPreview({ item }: { item: GalleryItem }) {
 }
 
 /**
- * SECURITY TEAM (Art Gallery)
- * Filterable visual specimen archive with full-screen lightbox viewer.
+ * CENTRAL COMMAND TEAM (Tiphereth — Briah Layer Center Full-Width)
+ * Grand golden Central Command Art Gallery with category filter tabs & full-screen lightbox.
  */
-export function SecurityTeamSection({ onOpenLightbox }: SecurityTeamSectionProps) {
+export function CentralCommandSection({ onOpenLightbox }: CentralCommandSectionProps) {
   const { portfolioData, playSfx } = useFacility()
   const [activeFilter, setActiveFilter] = useState<GalleryCategory>('All')
 
@@ -104,31 +104,31 @@ export function SecurityTeamSection({ onOpenLightbox }: SecurityTeamSectionProps
 
   return (
     <section
-      id="dept-security"
-      data-department="security"
-      aria-labelledby="security-team-heading"
+      id="dept-central"
+      data-department="central"
+      aria-labelledby="central-command-heading"
       className="scroll-mt-32"
     >
       <DepartmentHeader
-        code="DEPT-03 // ASIYAH-WEST"
-        teamName="SECURITY TEAM"
-        sephirahName="NETZACH"
-        subtitle="Filterable Artwork Archive & Visual Specimen Containment"
-        portraitSrc={LOBCORP_ASSETS.portraits.netzach}
-        accentColor="#35C97B"
-        hazardClass="hazard-green"
+        code="BRIAH-CORE // CENTRAL COMMAND"
+        teamName="CENTRAL COMMAND TEAM"
+        sephirahName="TIPHERETH"
+        subtitle="Grand Art Gallery Archive & Full-Screen Visual Specimen Vault"
+        portraitSrc={LOBCORP_ASSETS.portraits.tiphereth}
+        accentColor="#EAB308"
+        hazardClass="hazard-gold"
         rightBadge={`${filteredItems.length} SPECIMENS`}
       />
 
-      <h2 id="security-team-heading" className="sr-only">
-        Security Team — Art Gallery
+      <h2 id="central-command-heading" className="sr-only">
+        Central Command Team — Art Gallery
       </h2>
 
-      {/* Filter Bar */}
+      {/* Golden Central Command Filter Bar */}
       <div
         role="tablist"
         aria-label="Gallery Category Filters"
-        className="mb-5 flex flex-wrap items-center justify-between gap-3 border border-[#2F3B33] bg-[#0E110F] px-4 py-3"
+        className="mb-5 flex flex-wrap items-center justify-between gap-3 border-2 border-[#EAB308]/55 bg-[#120F07]/95 px-4 py-3 shadow-[0_0_28px_rgba(234,179,8,0.12)]"
       >
         <div className="flex flex-wrap items-center gap-2">
           {GALLERY_CATEGORIES.map((category) => {
@@ -146,14 +146,14 @@ export function SecurityTeamSection({ onOpenLightbox }: SecurityTeamSectionProps
                 }}
                 className={`clip-chamfer-sm inline-flex cursor-pointer items-center gap-2 border px-3.5 py-1.5 font-mono text-xs font-semibold tracking-[0.1em] uppercase transition-colors ${
                   selected
-                    ? 'border-[#35C97B] bg-[#35C97B] text-[#0A0A0A]'
-                    : 'border-[#333328] bg-[#141411] text-[#C8C794] hover:border-[#35C97B]/70 hover:text-[#F4F39E]'
+                    ? 'border-[#EAB308] bg-[#EAB308] text-[#0A0A0A]'
+                    : 'border-[#473B17] bg-[#18140B] text-[#E6D69E] hover:border-[#EAB308] hover:text-[#FEF08A]'
                 }`}
               >
                 <span>{category}</span>
                 <span
                   className={`px-1 text-[10px] font-bold ${
-                    selected ? 'bg-[#0A0A0A]/20 text-[#0A0A0A]' : 'text-[#87865B]'
+                    selected ? 'bg-[#0A0A0A]/20 text-[#0A0A0A]' : 'text-[#A69252]'
                   }`}
                 >
                   {categoryCounts[category]}
@@ -163,8 +163,8 @@ export function SecurityTeamSection({ onOpenLightbox }: SecurityTeamSectionProps
           })}
         </div>
 
-        <span className="font-mono text-[10px] tracking-[0.14em] text-[#87865B] uppercase">
-          CLICK ANY SPECIMEN TO INSPECT FULLSCREEN
+        <span className="font-mono text-[10px] tracking-[0.14em] text-[#C8B268] uppercase">
+          CLICK ANY ARTWORK TO INSPECT FULLSCREEN
         </span>
       </div>
 
@@ -181,13 +181,13 @@ export function SecurityTeamSection({ onOpenLightbox }: SecurityTeamSectionProps
                 playSfx('click')
                 onOpenLightbox(item, filteredItems)
               }}
-              className="group relative flex cursor-pointer flex-col border border-[#333328] bg-[#11110E] text-left transition-colors hover:border-[#35C97B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35C97B]"
+              className="group relative flex cursor-pointer flex-col border border-[#4A3D17] bg-[#12100A]/95 text-left transition-all hover:-translate-y-0.5 hover:border-[#EAB308] hover:shadow-[0_0_24px_rgba(234,179,8,0.18)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EAB308]"
             >
               {/* Top Specimen Strip */}
-              <div className="flex items-center justify-between border-b border-[#2A2A22] bg-[#0B0B09] px-3 py-1.5 font-mono text-[10px]">
-                <span className="font-bold tracking-[0.14em] text-[#35C97B]">{item.code}</span>
+              <div className="flex items-center justify-between border-b border-[#332A12] bg-[#0B0906] px-3 py-1.5 font-mono text-[10px]">
+                <span className="font-bold tracking-[0.14em] text-[#FACC15]">{item.code}</span>
                 <div className="flex items-center gap-1.5">
-                  <span className="border border-[#38382C] px-1.5 py-0.5 text-[#C8C794] uppercase">
+                  <span className="border border-[#473B17] px-1.5 py-0.5 text-[#E6D69E] uppercase">
                     {item.category}
                   </span>
                   <span
@@ -203,22 +203,22 @@ export function SecurityTeamSection({ onOpenLightbox }: SecurityTeamSectionProps
               </div>
 
               {/* Artwork / Placeholder Stage */}
-              <div className="relative border-b border-[#2A2A22]">
+              <div className="relative border-b border-[#332A12]">
                 <GalleryArtworkPreview item={item} />
-                <div className="pointer-events-none absolute top-2 right-2 flex h-7 w-7 items-center justify-center border border-[#35C97B]/50 bg-[#0A0A0A]/85 text-[#F4F39E] opacity-75 transition-opacity group-hover:opacity-100">
+                <div className="pointer-events-none absolute top-2 right-2 flex h-7 w-7 items-center justify-center border border-[#EAB308]/65 bg-[#0A0A0A]/85 text-[#FACC15] opacity-80 transition-opacity group-hover:opacity-100">
                   <Expand className="h-3.5 w-3.5" />
                 </div>
               </div>
 
               {/* Metadata Footer */}
               <div className="flex-1 p-3.5">
-                <h3 className="font-display text-lg font-bold tracking-[0.06em] text-[#F4F39E] uppercase">
+                <h3 className="font-display text-lg font-bold tracking-[0.06em] text-[#FEF08A] uppercase">
                   {item.title}
                 </h3>
-                <div className="mt-0.5 font-mono text-[10px] text-[#35C97B] uppercase">
+                <div className="mt-0.5 font-mono text-[10px] text-[#EAB308] uppercase">
                   {item.medium}
                 </div>
-                <p className="mt-2 line-clamp-2 font-mono text-[11px] leading-relaxed text-[#A9A86D]">
+                <p className="mt-2 line-clamp-2 font-mono text-[11px] leading-relaxed text-[#C4B784]">
                   {item.description}
                 </p>
               </div>

@@ -77,7 +77,7 @@ export function AdminCommentsTab({
           <MessageSquare className="h-4 w-4 text-[#38A8F5]" />
           <div>
             <h2 className="font-display text-lg font-bold tracking-[0.1em] text-[#F4F39E] uppercase">
-              WELFARE TEAM // PUBLIC BULLETIN MODERATION ({comments.length})
+              RECORD TEAM (HOKMA) // PUBLIC BULLETIN MODERATION ({comments.length})
             </h2>
             <p className="font-mono text-[11px] text-[#87865B]">
               1-click Delete removes the comment, any nested replies, and its uploaded{' '}

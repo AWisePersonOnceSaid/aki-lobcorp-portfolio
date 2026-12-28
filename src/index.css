@@ -132,6 +132,36 @@
   );
 }
 
+.hazard-gold {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    #eab308 0px,
+    #eab308 11px,
+    #0a0a0a 11px,
+    #0a0a0a 22px
+  );
+}
+
+.hazard-silver {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    #cbd5e1 0px,
+    #cbd5e1 11px,
+    #0a0a0a 11px,
+    #0a0a0a 22px
+  );
+}
+
+.hazard-binah {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    #d4af37 0px,
+    #d4af37 11px,
+    #0a0a0a 11px,
+    #0a0a0a 22px
+  );
+}
+
 .hazard-crimson-amber {
   background-image: repeating-linear-gradient(
     -45deg,

@@ -1,12 +1,5 @@
 import { useState } from 'react'
-import {
-  CheckCircle2,
-  Coins,
-  Eye,
-  ShieldAlert,
-  Sparkles,
-  XCircle,
-} from 'lucide-react'
+import { Eye, Sparkles } from 'lucide-react'
 import { useFacility } from '../../context/useFacility'
 import {
   LOBCORP_ASSETS,
@@ -23,15 +16,12 @@ interface InformationTeamSectionProps {
 }
 
 /**
- * INFORMATION TEAM (Pricing & TOS)
- * Displays the 5 Commission Tiers as authentic in-game Containment Units using
- * real isolate_room interiors, yellow-outlined containment frames, official
- * Risk Level badges, and centered Qliphoth counter boxes, alongside the full
- * Terms of Service & Payment Methods terminal dossier.
+ * INFORMATION TEAM (Yesod — Upper Center Asiyah)
+ * Displays the 5 Commission Tiers as authentic in-game Containment Units (ZAYIN–ALEPH).
  */
 export function InformationTeamSection({ onSelectTier }: InformationTeamSectionProps) {
   const { portfolioData, unlockedTiers, instantView, playSfx } = useFacility()
-  const { commissionTiers, termsOfService } = portfolioData
+  const { commissionTiers } = portfolioData
   const [brokenUrls, setBrokenUrls] = useState<Record<string, boolean>>({})
 
   const handleUnitClick = (tier: CommissionTier) => {
@@ -47,18 +37,18 @@ export function InformationTeamSection({ onSelectTier }: InformationTeamSectionP
       className="scroll-mt-32"
     >
       <DepartmentHeader
-        code="DEPT-02 // ASIYAH-CENTER"
+        code="ASIYAH-CENTER // UPPER"
         teamName="INFORMATION TEAM"
         sephirahName="YESOD"
-        subtitle="Commission Tier Containment Units (ZAYIN–ALEPH) & Terms of Service"
+        subtitle="Commission Pricing Containment Units (ZAYIN – ALEPH)"
         portraitSrc={LOBCORP_ASSETS.portraits.yesod}
-        accentColor="#8E8AC4"
+        accentColor="#9D7CF4"
         hazardClass="hazard-slate"
         rightBadge={instantView ? 'INSTANT UNLOCK' : 'CLICK UNIT TO WORK'}
       />
 
       <h2 id="information-team-heading" className="sr-only">
-        Information Team — Commission Pricing and Terms of Service
+        Information Team — Commission Pricing Containment Units
       </h2>
 
       {/* Containment Units Grid (5 Tiers: ZAYIN, TETH, HE, WAW, ALEPH) */}
@@ -307,88 +297,6 @@ export function InformationTeamSection({ onSelectTier }: InformationTeamSectionP
               </button>
             )
           })}
-        </div>
-      </div>
-
-      {/* Terms of Service & Payment Methods Terminal Panel */}
-      <div className="terminal-panel relative p-5 sm:p-6">
-        <span className="pointer-events-none absolute -top-0.5 -left-0.5 h-3.5 w-3.5 border-t-2 border-l-2 border-[#8E8AC4]" />
-        <span className="pointer-events-none absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 border-b-2 border-r-2 border-[#F4F39E]" />
-
-        {/* Payment Methods Header Banner */}
-        <div className="border border-[#4A4936] bg-[#0B0B09] p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2A2A22] pb-2.5">
-            <div className="flex items-center gap-2 font-mono text-xs font-bold tracking-[0.14em] text-[#F4F39E] uppercase">
-              <Coins className="h-4 w-4 text-[#F4F39E]" />
-              <span>ACCEPTED PAYMENT PROTOCOLS</span>
-            </div>
-            <span className="border border-[#E61E2A] bg-[#E61E2A]/15 px-2 py-0.5 font-mono text-[10px] font-bold tracking-[0.12em] text-[#E61E2A] uppercase">
-              NO BANK / PAYPAL FOR NOW
-            </span>
-          </div>
-          <p className="mt-2.5 font-mono text-xs leading-relaxed text-[#E4E3B0] sm:text-[13px]">
-            {termsOfService.paymentHeadline}
-          </p>
-        </div>
-
-        {/* WILL DRAW vs WON'T DRAW */}
-        <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="border border-[#1EF232]/50 bg-[#0B140D] p-4">
-            <div className="mb-2.5 flex items-center gap-2 font-display text-lg font-bold tracking-[0.1em] text-[#1EF232] uppercase">
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
-              <span>WILL DRAW</span>
-            </div>
-            <ul className="space-y-2 font-mono text-xs leading-relaxed text-[#D9F3E4]">
-              {termsOfService.willDraw.map((item) => (
-                <li key={item} className="flex items-start gap-2">
-                  <span className="mt-1 inline-block h-1.5 w-1.5 shrink-0 bg-[#1EF232]" />
-                  <span>{item}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="border border-[#E61E2A]/60 bg-[#170B0D] p-4">
-            <div className="mb-2.5 flex items-center gap-2 font-display text-lg font-bold tracking-[0.1em] text-[#E61E2A] uppercase">
-              <XCircle className="h-4 w-4 shrink-0" />
-              <span>WON&apos;T DRAW</span>
-            </div>
-            <ul className="space-y-2 font-mono text-xs leading-relaxed text-[#F5D3D6]">
-              {termsOfService.wontDraw.map((item) => (
-                <li key={item} className="flex items-start gap-2">
-                  <span className="mt-1 inline-block h-1.5 w-1.5 shrink-0 bg-[#E61E2A]" />
-                  <span>{item}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-
-        {/* General Rules 1–5 */}
-        <div className="mt-5 border-t border-[#2E2E24] pt-5">
-          <div className="mb-3 flex items-center gap-2 font-mono text-xs font-bold tracking-[0.14em] text-[#F4F39E] uppercase">
-            <ShieldAlert className="h-4 w-4 text-[#E61E2A]" />
-            <span>GENERAL FACILITY TERMS OF SERVICE</span>
-          </div>
-
-          <ol className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
-            {termsOfService.generalRules.map((rule) => (
-              <li
-                key={rule.number}
-                className="border border-[#2D2D24] bg-[#0B0B09] p-3.5 font-mono text-xs"
-              >
-                <div className="mb-1.5 flex items-center gap-2">
-                  <span className="bg-[#8E8AC4] px-1.5 py-0.5 text-[10px] font-bold text-[#0A0A0A]">
-                    0{rule.number}
-                  </span>
-                  <span className="font-bold tracking-[0.1em] text-[#F4F39E] uppercase">
-                    {rule.title}
-                  </span>
-                </div>
-                <p className="leading-relaxed text-[#C6C58B]">{rule.detail}</p>
-              </li>
-            ))}
-          </ol>
         </div>
       </div>
     </section>
