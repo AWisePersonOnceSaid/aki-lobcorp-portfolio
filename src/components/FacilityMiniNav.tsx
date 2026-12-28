@@ -20,7 +20,8 @@ const NAV_DEPARTMENTS: NavDepartment[] = [
     accent: '#8E8AC4',
   },
   { id: 'security', code: '03', label: 'SECURITY TEAM', shortLabel: 'GALLERY', accent: '#35C97B' },
-  { id: 'training', code: '04', label: 'TRAINING TEAM', shortLabel: 'CONTACT', accent: '#E68430' },
+  { id: 'welfare', code: '04', label: 'WELFARE TEAM', shortLabel: 'BULLETIN', accent: '#38A8F5' },
+  { id: 'training', code: '05', label: 'TRAINING TEAM', shortLabel: 'CONTACT', accent: '#E68430' },
 ]
 
 interface FacilityMiniNavProps {

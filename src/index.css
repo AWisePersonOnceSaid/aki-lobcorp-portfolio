@@ -122,6 +122,16 @@
   );
 }
 
+.hazard-blue {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    #38a8f5 0px,
+    #38a8f5 11px,
+    #0a0a0a 11px,
+    #0a0a0a 22px
+  );
+}
+
 .hazard-crimson-amber {
   background-image: repeating-linear-gradient(
     -45deg,

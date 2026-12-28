@@ -517,3 +517,90 @@ values
     2
   )
 on conflict (id) do nothing;
+
+-- ----------------------------------------------------------------------------
+-- 5. WELFARE TEAM: PUBLIC FEEDBACK BULLETIN & PRIVATE ANONYMOUS DOODLE DROP
+-- ----------------------------------------------------------------------------
+
+create table if not exists public.bulletin_comments (
+  id uuid primary key default gen_random_uuid(),
+  parent_id uuid references public.bulletin_comments(id) on delete cascade,
+  username text not null,
+  message text not null,
+  image_url text,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_bulletin_comments_created on public.bulletin_comments (created_at desc);
+create index if not exists idx_bulletin_comments_parent on public.bulletin_comments (parent_id);
+
+alter table public.bulletin_comments enable row level security;
+
+drop policy if exists "Public can read bulletin_comments" on public.bulletin_comments;
+create policy "Public can read bulletin_comments"
+  on public.bulletin_comments for select
+  to anon, authenticated
+  using (true);
+
+drop policy if exists "Public can post bulletin_comments" on public.bulletin_comments;
+create policy "Public can post bulletin_comments"
+  on public.bulletin_comments for insert
+  to anon, authenticated
+  with check (char_length(username) between 1 and 40 and char_length(message) between 1 and 600);
+
+drop policy if exists "Authenticated can delete bulletin_comments" on public.bulletin_comments;
+create policy "Authenticated can delete bulletin_comments"
+  on public.bulletin_comments for delete
+  to authenticated
+  using (true);
+
+create table if not exists public.doodle_submissions (
+  id uuid primary key default gen_random_uuid(),
+  sender_name text not null default 'Anonymous',
+  image_data text not null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_doodle_submissions_created on public.doodle_submissions (created_at desc);
+
+alter table public.doodle_submissions enable row level security;
+
+drop policy if exists "Public can submit anonymous doodles" on public.doodle_submissions;
+create policy "Public can submit anonymous doodles"
+  on public.doodle_submissions for insert
+  to anon, authenticated
+  with check (char_length(image_data) > 0);
+
+drop policy if exists "Authenticated can view private doodles" on public.doodle_submissions;
+create policy "Authenticated can view private doodles"
+  on public.doodle_submissions for select
+  to authenticated
+  using (true);
+
+drop policy if exists "Authenticated can delete private doodles" on public.doodle_submissions;
+create policy "Authenticated can delete private doodles"
+  on public.doodle_submissions for delete
+  to authenticated
+  using (true);
+
+insert into storage.buckets (id, name, public)
+values ('comment-media', 'comment-media', true)
+on conflict (id) do update set public = true;
+
+drop policy if exists "Public can view comment-media" on storage.objects;
+create policy "Public can view comment-media"
+  on storage.objects for select
+  to anon, authenticated
+  using (bucket_id = 'comment-media');
+
+drop policy if exists "Public can upload comment-media" on storage.objects;
+create policy "Public can upload comment-media"
+  on storage.objects for insert
+  to anon, authenticated
+  with check (bucket_id = 'comment-media');
+
+drop policy if exists "Authenticated can delete comment-media" on storage.objects;
+create policy "Authenticated can delete comment-media"
+  on storage.objects for delete
+  to authenticated
+  using (bucket_id = 'comment-media');

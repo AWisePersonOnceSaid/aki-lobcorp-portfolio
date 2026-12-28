@@ -11,9 +11,10 @@ import { ControlTeamSection } from './departments/ControlTeamSection'
 import { InformationTeamSection } from './departments/InformationTeamSection'
 import { SecurityTeamSection } from './departments/SecurityTeamSection'
 import { TrainingTeamSection } from './departments/TrainingTeamSection'
+import { WelfareTeamSection } from './departments/WelfareTeamSection'
 import { LaverneStage } from './laverne/LaverneStage'
 
-const DEPARTMENT_ORDER: DepartmentId[] = ['control', 'information', 'security', 'training']
+const DEPARTMENT_ORDER: DepartmentId[] = ['control', 'information', 'security', 'welfare', 'training']
 
 /**
  * Main scrollable Lobotomy Corporation Facility Hub portfolio page.
@@ -136,6 +137,7 @@ export function MainFacilityHub() {
         />
 
         <SecurityTeamSection onOpenLightbox={handleOpenLightbox} />
+        <WelfareTeamSection />
         <TrainingTeamSection />
       </main>
 

@@ -6,7 +6,7 @@ export type WorkType = 'instinct' | 'insight' | 'attachment' | 'repression'
 
 export type GalleryCategory = 'All' | 'Chibi' | 'Sketches' | 'Animation' | '3D'
 
-export type DepartmentId = 'control' | 'information' | 'security' | 'training'
+export type DepartmentId = 'control' | 'information' | 'security' | 'training' | 'welfare'
 
 export interface ArtistStat {
   id: string
@@ -695,6 +695,7 @@ export const LOBCORP_ASSETS = {
     yesod: '/assets/lobcorp/portraits/yesod.png',
     netzach: '/assets/lobcorp/portraits/netzach.png',
     hod: '/assets/lobcorp/portraits/hod.png',
+    chesed: '/assets/lobcorp/portraits/chesed.png',
   },
   ui: {
     workGood: '/assets/lobcorp/ui/work_good.png',

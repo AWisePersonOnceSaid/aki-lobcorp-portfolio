@@ -7,7 +7,9 @@ import {
   Image as ImageIcon,
   Loader2,
   LogOut,
+  MessageCircle,
   MessageSquare,
+  Paintbrush,
   Save,
   Shield,
   ShieldAlert,
@@ -16,6 +18,12 @@ import {
 import { useFacility } from '../../context/useFacility'
 import type { CommissionStatus } from '../../data/portfolioData'
 import { isSupabaseConfigured, supabase } from '../../lib/supabaseClient'
+import {
+  fetchBulletinComments,
+  fetchDoodleSubmissions,
+  type BulletinCommentRow,
+  type DoodleSubmissionRow,
+} from '../../lib/supabaseCommunity'
 import {
   buildFallbackAdminBundle,
   fetchAdminBundle,
@@ -30,13 +38,15 @@ import {
   type SiteSettingsRow,
 } from '../../lib/supabasePortfolio'
 import { LobCorpEmblem } from '../LobCorpEmblem'
+import { AdminCommentsTab } from './AdminCommentsTab'
 import { AdminDialoguesTab } from './AdminDialoguesTab'
+import { AdminDoodlesTab } from './AdminDoodlesTab'
 import { AdminGalleryTab } from './AdminGalleryTab'
 import { AdminLoginGate } from './AdminLoginGate'
 import { AdminPricingTosTab } from './AdminPricingTosTab'
 import { AdminProfileTab } from './AdminProfileTab'
 
-type AdminTab = 'profile' | 'pricing' | 'gallery' | 'dialogues'
+type AdminTab = 'profile' | 'pricing' | 'gallery' | 'dialogues' | 'comments' | 'doodles'
 
 interface ToastState {
   id: number
@@ -97,6 +107,8 @@ export function AdminDashboard() {
   const [tiers, setTiers] = useState<PricingTierRow[]>(initial.tiers)
   const [artworks, setArtworks] = useState<ArtworkRow[]>(initial.artworks)
   const [dialogues, setDialogues] = useState<DialogueRow[]>(initial.dialogues)
+  const [comments, setComments] = useState<BulletinCommentRow[]>([])
+  const [doodles, setDoodles] = useState<DoodleSubmissionRow[]>([])
 
   const [deletedTierIds, setDeletedTierIds] = useState<string[]>([])
   const [deletedArtworks, setDeletedArtworks] = useState<ArtworkRow[]>([])
@@ -109,6 +121,30 @@ export function AdminDashboard() {
       setToast((prev) => (prev?.id === id ? null : prev))
     }, 4000)
   }, [])
+
+  const reloadComments = useCallback(async () => {
+    try {
+      const rows = await fetchBulletinComments()
+      setComments(rows)
+    } catch (err) {
+      showToast(
+        'error',
+        err instanceof Error ? `Failed to refresh comments: ${err.message}` : 'Refresh failed.',
+      )
+    }
+  }, [showToast])
+
+  const reloadDoodles = useCallback(async () => {
+    try {
+      const rows = await fetchDoodleSubmissions()
+      setDoodles(rows)
+    } catch (err) {
+      showToast(
+        'error',
+        err instanceof Error ? `Failed to refresh doodles: ${err.message}` : 'Refresh failed.',
+      )
+    }
+  }, [showToast])
 
   // Subscribe to Supabase Auth session
   useEffect(() => {
@@ -130,31 +166,42 @@ export function AdminDashboard() {
     }
   }, [])
 
-  // Load admin data bundle once authenticated
+  // Load admin data bundle + public bulletin comments + private doodles once authenticated
   useEffect(() => {
     if (!session || !supabase) return
     const currentUserId = session.user.id
     let mounted = true
-    void fetchAdminBundle()
-      .then((bundle) => {
+    void Promise.allSettled([
+      fetchAdminBundle(),
+      fetchBulletinComments(),
+      fetchDoodleSubmissions(),
+    ])
+      .then(([bundleRes, commentsRes, doodlesRes]) => {
         if (!mounted) return
-        setSettings(bundle.settings)
-        setTiers(bundle.tiers)
-        setArtworks(bundle.artworks)
-        setDialogues(bundle.dialogues)
-        setDeletedTierIds([])
-        setDeletedArtworks([])
-        setDeletedDialogueIds([])
-        setHasUnsaved(false)
-      })
-      .catch((err) => {
-        if (!mounted) return
-        showToast(
-          'error',
-          err instanceof Error
-            ? `Failed to load Supabase data: ${err.message}`
-            : 'Failed to load Supabase data.',
-        )
+        if (bundleRes.status === 'fulfilled') {
+          const bundle = bundleRes.value
+          setSettings(bundle.settings)
+          setTiers(bundle.tiers)
+          setArtworks(bundle.artworks)
+          setDialogues(bundle.dialogues)
+          setDeletedTierIds([])
+          setDeletedArtworks([])
+          setDeletedDialogueIds([])
+          setHasUnsaved(false)
+        } else {
+          showToast(
+            'error',
+            bundleRes.reason instanceof Error
+              ? `Failed to load Supabase data: ${bundleRes.reason.message}`
+              : 'Failed to load Supabase data.',
+          )
+        }
+        if (commentsRes.status === 'fulfilled') {
+          setComments(commentsRes.value)
+        }
+        if (doodlesRes.status === 'fulfilled') {
+          setDoodles(doodlesRes.value)
+        }
       })
       .finally(() => {
         if (mounted) setLoadedUserId(currentUserId)
@@ -381,18 +428,20 @@ export function AdminDashboard() {
           </div>
         </section>
 
-        {/* 4 EASY EDITOR TABS */}
+        {/* 6 EASY EDITOR & MODERATION TABS */}
         <nav
           role="tablist"
           aria-label="Admin Editor Sections"
-          className="grid grid-cols-2 gap-2 sm:grid-cols-4"
+          className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6"
         >
           {(
             [
-              { id: 'profile', label: '1. Profile & Socials', icon: User },
-              { id: 'pricing', label: '2. Pricing & TOS', icon: Shield },
-              { id: 'gallery', label: '3. Art Gallery', icon: ImageIcon },
-              { id: 'dialogues', label: '4. Dialogues', icon: MessageSquare },
+              { id: 'profile', label: '1. Profile & Socials', icon: User, count: null },
+              { id: 'pricing', label: '2. Pricing & TOS', icon: Shield, count: null },
+              { id: 'gallery', label: '3. Art Gallery', icon: ImageIcon, count: null },
+              { id: 'dialogues', label: '4. Dialogues', icon: MessageSquare, count: null },
+              { id: 'comments', label: '5. Comments', icon: MessageCircle, count: comments.length },
+              { id: 'doodles', label: '6. Doodles', icon: Paintbrush, count: doodles.length },
             ] as const
           ).map((tab) => {
             const Icon = tab.icon
@@ -405,14 +454,23 @@ export function AdminDashboard() {
                 type="button"
                 aria-selected={selected}
                 onClick={() => setActiveTab(tab.id)}
-                className={`clip-chamfer-sm flex cursor-pointer items-center justify-center gap-2 border px-3 py-3 font-mono text-xs font-bold tracking-[0.08em] uppercase transition-colors ${
+                className={`clip-chamfer-sm flex cursor-pointer items-center justify-center gap-1.5 border px-2.5 py-3 font-mono text-[11px] font-bold tracking-[0.06em] uppercase transition-colors ${
                   selected
                     ? 'border-[#F4F39E] bg-[#F4F39E] text-[#0A0A0A]'
                     : 'border-[#333328] bg-[#12120E] text-[#C8C794] hover:border-[#F4F39E]/60 hover:text-[#F4F39E]'
                 }`}
               >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span>{tab.label}</span>
+                <Icon className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{tab.label}</span>
+                {tab.count !== null && (
+                  <span
+                    className={`px-1 text-[10px] font-bold ${
+                      selected ? 'bg-[#0A0A0A]/20 text-[#0A0A0A]' : 'text-[#7BC4FA]'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                )}
               </button>
             )
           })}
@@ -486,6 +544,43 @@ export function AdminDashboard() {
                   setDeletedDialogueIds((prev) => [...prev, id])
                   setHasUnsaved(true)
                 }}
+              />
+            )}
+
+            {activeTab === 'comments' && (
+              <AdminCommentsTab
+                comments={comments}
+                loading={dataLoading}
+                onRefresh={reloadComments}
+                onDeleted={(deletedId) => {
+                  setComments((prev) => {
+                    const removed = new Set<string>([deletedId])
+                    let changed = true
+                    while (changed) {
+                      changed = false
+                      for (const c of prev) {
+                        if (c.parent_id && removed.has(c.parent_id) && !removed.has(c.id)) {
+                          removed.add(c.id)
+                          changed = true
+                        }
+                      }
+                    }
+                    return prev.filter((c) => !removed.has(c.id))
+                  })
+                }}
+                onToast={showToast}
+              />
+            )}
+
+            {activeTab === 'doodles' && (
+              <AdminDoodlesTab
+                doodles={doodles}
+                loading={dataLoading}
+                onRefresh={reloadDoodles}
+                onDeleted={(deletedId) =>
+                  setDoodles((prev) => prev.filter((d) => d.id !== deletedId))
+                }
+                onToast={showToast}
               />
             )}
           </>
