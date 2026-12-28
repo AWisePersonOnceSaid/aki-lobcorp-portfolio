@@ -36,6 +36,7 @@ export interface PricingTierRow {
   description: string
   price_lines: TierPriceOption[]
   background_note: string
+  example_image_url?: string | null
   is_locked: boolean
   sort_order: number
 }
@@ -200,6 +201,7 @@ export function buildFallbackAdminBundle(): AdminBundle {
     description: t.description,
     price_lines: t.priceOptions.map((o) => ({ ...o })),
     background_note: t.background,
+    example_image_url: t.example_image_url ?? null,
     is_locked: Boolean(t.locked),
     sort_order: idx,
   }))
@@ -269,6 +271,11 @@ function mapTierRowToCommissionTier(row: PricingTierRow, idx: number): Commissio
       ? effectiveOptions[0].price
       : `${effectiveOptions[0].price} – ${effectiveOptions[effectiveOptions.length - 1].price}`
 
+  const cleanedExampleUrl =
+    typeof row.example_image_url === 'string' && row.example_image_url.trim().length > 0
+      ? row.example_image_url.trim()
+      : null
+
   return {
     id: row.id,
     unitCode:
@@ -299,6 +306,7 @@ function mapTierRowToCommissionTier(row: PricingTierRow, idx: number): Commissio
       fallbackMatch?.samplePreviewNote ??
       row.description ??
       'Delivered as a high-resolution digital asset.',
+    example_image_url: cleanedExampleUrl,
     useLaverneRigPreview: fallbackMatch?.useLaverneRigPreview ?? (risk === 'HE' || risk === 'WAW'),
     locked: Boolean(row.is_locked),
   }
@@ -520,6 +528,10 @@ export async function fetchAdminBundle(): Promise<AdminBundle> {
           description: t.description ?? '',
           price_lines: asPriceLines(t.price_lines),
           background_note: t.background_note ?? '',
+          example_image_url:
+            typeof t.example_image_url === 'string' && t.example_image_url.trim().length > 0
+              ? t.example_image_url.trim()
+              : null,
           is_locked: Boolean(t.is_locked),
           sort_order: typeof t.sort_order === 'number' ? t.sort_order : idx,
         }))
@@ -591,6 +603,10 @@ export async function savePricingTiers(
       description: t.description.trim(),
       price_lines: t.price_lines,
       background_note: t.background_note.trim(),
+      example_image_url:
+        typeof t.example_image_url === 'string' && t.example_image_url.trim().length > 0
+          ? t.example_image_url.trim()
+          : null,
       is_locked: Boolean(t.is_locked),
       sort_order: idx,
     }))

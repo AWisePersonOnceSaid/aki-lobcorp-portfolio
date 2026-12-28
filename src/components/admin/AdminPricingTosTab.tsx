@@ -1,26 +1,77 @@
-import { ArrowDown, ArrowUp, Lock, Plus, Shield, Trash2, Unlock } from 'lucide-react'
+import { useState, type ChangeEvent } from 'react'
+import {
+  ArrowDown,
+  ArrowUp,
+  Image as ImageIcon,
+  Loader2,
+  Lock,
+  Plus,
+  Shield,
+  Trash2,
+  Unlock,
+  UploadCloud,
+  X,
+} from 'lucide-react'
 import { RISK_STYLES, type RiskLevel, type TermsRule } from '../../data/portfolioData'
-import type { PricingTierRow, SiteSettingsRow } from '../../lib/supabasePortfolio'
+import {
+  uploadPortfolioArtworkFile,
+  type ArtworkRow,
+  type PricingTierRow,
+  type SiteSettingsRow,
+} from '../../lib/supabasePortfolio'
 
 const RISK_LEVELS: RiskLevel[] = ['ZAYIN', 'TETH', 'HE', 'WAW', 'ALEPH']
 
 interface AdminPricingTosTabProps {
   tiers: PricingTierRow[]
   settings: SiteSettingsRow
+  artworks: ArtworkRow[]
   onChangeTiers: (next: PricingTierRow[]) => void
   onDeleteTier: (id: string) => void
   onChangeSettings: (next: SiteSettingsRow) => void
+  onToast: (kind: 'success' | 'error', message: string) => void
 }
 
 export function AdminPricingTosTab({
   tiers,
   settings,
+  artworks,
   onChangeTiers,
   onDeleteTier,
   onChangeSettings,
+  onToast,
 }: AdminPricingTosTabProps) {
+  const [uploadingTierId, setUploadingTierId] = useState<string | null>(null)
+
   const updateTier = (index: number, patch: Partial<PricingTierRow>) => {
     onChangeTiers(tiers.map((t, idx) => (idx === index ? { ...t, ...patch } : t)))
+  }
+
+  const handleUploadExampleArtwork = async (
+    tierIdx: number,
+    tierId: string,
+    e: ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    if (!file.type.startsWith('image/')) {
+      onToast('error', 'Please select a PNG, JPG, WebP, or GIF image file.')
+      return
+    }
+    setUploadingTierId(tierId)
+    try {
+      const publicUrl = await uploadPortfolioArtworkFile(file)
+      updateTier(tierIdx, { example_image_url: publicUrl })
+      onToast(
+        'success',
+        'Uploaded example artwork to portfolio-art! Click "Save Changes" to publish.',
+      )
+    } catch (err) {
+      onToast('error', err instanceof Error ? err.message : 'Example artwork upload failed.')
+    } finally {
+      setUploadingTierId(null)
+    }
   }
 
   const moveTier = (index: number, dir: -1 | 1) => {
@@ -40,6 +91,7 @@ export function AdminPricingTosTab({
       description: 'Describe what the client receives in this tier.',
       price_lines: [{ label: 'Standard', price: '150 Robux' }],
       background_note: 'Transparent PNG',
+      example_image_url: null,
       is_locked: false,
       sort_order: tiers.length,
     }
@@ -138,6 +190,11 @@ export function AdminPricingTosTab({
         <div className="space-y-4">
           {tiers.map((tier, idx) => {
             const riskStyle = RISK_STYLES[tier.risk_level]
+            const isUploading = uploadingTierId === tier.id
+            const matchingGalleryOption = artworks.some((a) => a.image_url === tier.example_image_url)
+              ? tier.example_image_url ?? ''
+              : ''
+
             return (
               <div
                 key={tier.id}
@@ -267,6 +324,93 @@ export function AdminPricingTosTab({
                       onChange={(e) => updateTier(idx, { description: e.target.value })}
                       className="w-full border border-[#36362A] bg-[#080807] px-2.5 py-1.5 font-mono text-xs text-[#F4F39E] focus:border-[#F4F39E] focus:outline-none"
                     />
+                  </div>
+                </div>
+
+                {/* Example Artwork (Containment Chamber Specimen Preview) */}
+                <div className="mt-3 border-t border-[#24241D] pt-3">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="font-mono text-[10px] font-bold tracking-[0.12em] text-[#35C97B] uppercase">
+                      Example Artwork (Displayed Inside Containment Chamber)
+                    </span>
+                    {tier.example_image_url && (
+                      <button
+                        type="button"
+                        onClick={() => updateTier(idx, { example_image_url: null })}
+                        className="inline-flex cursor-pointer items-center gap-1 border border-[#4D2226] bg-[#1A0D0E] px-2 py-0.5 font-mono text-[10px] font-bold text-[#FF8A93] uppercase transition-colors hover:bg-[#E63946] hover:text-[#0A0A0A]"
+                      >
+                        <X className="h-3 w-3" />
+                        <span>Remove Artwork</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                    {/* Thumbnail Preview */}
+                    <div className="relative flex h-24 w-28 shrink-0 items-center justify-center overflow-hidden border border-[#36362A] bg-[#070907] p-1.5">
+                      {tier.example_image_url ? (
+                        <img
+                          src={tier.example_image_url}
+                          alt={`${tier.title} example preview`}
+                          loading="lazy"
+                          className="h-full w-full object-contain"
+                        />
+                      ) : (
+                        <div className="flex flex-col items-center text-center text-[#5F5E43]">
+                          <ImageIcon className="h-5 w-5" />
+                          <span className="mt-1 font-mono text-[9px] uppercase">Default Logo</span>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Upload + Pick From Gallery Controls */}
+                    <div className="flex flex-1 flex-col gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="clip-chamfer-sm inline-flex cursor-pointer items-center gap-1.5 border border-[#35C97B] bg-[#102016] px-3 py-1.5 font-mono text-[11px] font-bold text-[#35C97B] uppercase transition-colors hover:bg-[#35C97B] hover:text-[#0A0A0A]">
+                          {isUploading ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <UploadCloud className="h-3.5 w-3.5" />
+                          )}
+                          <span>{isUploading ? 'Uploading...' : 'Upload New Image'}</span>
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp,image/gif"
+                            disabled={isUploading}
+                            onChange={(e) => void handleUploadExampleArtwork(idx, tier.id, e)}
+                            className="hidden"
+                          />
+                        </label>
+
+                        <select
+                          aria-label={`Pick existing gallery image for ${tier.title}`}
+                          value={matchingGalleryOption}
+                          onChange={(e) => {
+                            const val = e.target.value
+                            if (val) updateTier(idx, { example_image_url: val })
+                          }}
+                          disabled={artworks.length === 0}
+                          className="min-w-[200px] flex-1 border border-[#36362A] bg-[#080807] px-2.5 py-1.5 font-mono text-[11px] text-[#F4F39E] focus:border-[#35C97B] focus:outline-none disabled:opacity-50"
+                        >
+                          <option value="">
+                            {artworks.length > 0
+                              ? '— Or pick an existing Gallery image —'
+                              : '— No Gallery uploads yet —'}
+                          </option>
+                          {artworks.map((art) => (
+                            <option key={art.id} value={art.image_url}>
+                              [{art.risk_level}] {art.title} ({art.category})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="truncate font-mono text-[10px] text-[#87865B]">
+                        {tier.example_image_url
+                          ? `Active: ${tier.example_image_url}`
+                          : 'Empty — Containment Chamber shows the default risk badge / Laverne rig preview.'}
+                      </div>
+                    </div>
                   </div>
                 </div>
 

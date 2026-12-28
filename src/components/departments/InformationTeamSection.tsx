@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import {
   CheckCircle2,
   Coins,
@@ -31,6 +32,7 @@ interface InformationTeamSectionProps {
 export function InformationTeamSection({ onSelectTier }: InformationTeamSectionProps) {
   const { portfolioData, unlockedTiers, instantView, playSfx } = useFacility()
   const { commissionTiers, termsOfService } = portfolioData
+  const [brokenUrls, setBrokenUrls] = useState<Record<string, boolean>>({})
 
   const handleUnitClick = (tier: CommissionTier) => {
     playSfx('click')
@@ -82,6 +84,10 @@ export function InformationTeamSection({ onSelectTier }: InformationTeamSectionP
             const isClassified = Boolean(tier.locked)
             const roomSrc =
               LOBCORP_ASSETS.ui.isolateRooms[idx % LOBCORP_ASSETS.ui.isolateRooms.length]
+            const exampleUrl =
+              tier.example_image_url && !brokenUrls[tier.example_image_url]
+                ? tier.example_image_url
+                : null
 
             return (
               <button
@@ -126,12 +132,23 @@ export function InformationTeamSection({ onSelectTier }: InformationTeamSectionP
                       />
 
                       {/* Subject inside the room */}
-                      <div className="absolute inset-0 flex items-center justify-center">
+                      <div className="absolute inset-0 flex items-center justify-center p-1.5">
                         {isClassified ? (
                           <img
                             src={assetUrl(LOBCORP_ASSETS.ui.lockIcon)}
                             alt="Classified Lock"
                             className="h-12 w-auto object-contain drop-shadow-[0_0_12px_rgba(230,30,42,0.9)]"
+                          />
+                        ) : exampleUrl ? (
+                          <img
+                            src={assetUrl(exampleUrl)}
+                            alt={`${tier.title} example artwork`}
+                            loading="lazy"
+                            decoding="async"
+                            onError={() =>
+                              setBrokenUrls((prev) => ({ ...prev, [exampleUrl]: true }))
+                            }
+                            className="h-[90%] w-[90%] object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.9)] transition-transform duration-300 group-hover:scale-105"
                           />
                         ) : tier.useLaverneRigPreview ? (
                           <LaverneCompositePreview

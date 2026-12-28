@@ -440,6 +440,7 @@ export function AdminDashboard() {
               <AdminPricingTosTab
                 tiers={tiers}
                 settings={settings}
+                artworks={artworks}
                 onChangeTiers={(next) => {
                   setTiers(next)
                   setHasUnsaved(true)
@@ -453,6 +454,7 @@ export function AdminDashboard() {
                   setSettings(next)
                   setHasUnsaved(true)
                 }}
+                onToast={showToast}
               />
             )}
 

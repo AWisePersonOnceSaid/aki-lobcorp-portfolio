@@ -48,7 +48,7 @@ export function GalleryLightboxModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="lightbox-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/92 p-3 sm:p-6 backdrop-blur-xs"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/92 p-3 sm:p-6 backdrop-blur-xs"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}

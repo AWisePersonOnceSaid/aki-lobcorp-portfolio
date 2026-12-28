@@ -136,6 +136,8 @@ export function MainFacilityHub() {
       {selectedTier && (
         <ContainmentWorkModal
           tier={selectedTier}
+          pauseEscape={Boolean(lightboxState)}
+          onInspectArtwork={(item) => setLightboxState({ items: [item], index: 0 })}
           onClose={() => setSelectedTier(null)}
           onOrderClick={handleJumpToDepartment}
         />

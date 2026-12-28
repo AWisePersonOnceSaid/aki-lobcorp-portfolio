@@ -32,9 +32,14 @@ create table if not exists public.pricing_tiers (
   description text not null default '',
   price_lines jsonb not null default '[]'::jsonb,
   background_note text not null default '',
+  example_image_url text,
   is_locked boolean not null default false,
   sort_order integer not null default 0
 );
+
+-- Safe migration if pricing_tiers already exists
+alter table public.pricing_tiers
+  add column if not exists example_image_url text;
 
 -- Uploaded portfolio gallery artworks (Security Team Specimen Archive)
 create table if not exists public.artworks (

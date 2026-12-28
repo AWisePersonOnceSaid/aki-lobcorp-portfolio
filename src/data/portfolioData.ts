@@ -50,6 +50,8 @@ export interface CommissionTier {
   normalMin: number
   sampleCategory: Exclude<GalleryCategory, 'All'>
   samplePreviewNote: string
+  /** Optional example artwork URL (Supabase Storage or /assets/...) shown inside the Containment Chamber */
+  example_image_url?: string | null
   useLaverneRigPreview?: boolean
   locked?: boolean
 }

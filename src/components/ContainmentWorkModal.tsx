@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CheckCircle2, MessageSquare, Sparkles, X } from 'lucide-react'
+import { CheckCircle2, Expand, MessageSquare, Sparkles, X } from 'lucide-react'
 import { useFacility } from '../context/useFacility'
 import {
   LOBCORP_ASSETS,
@@ -7,6 +7,7 @@ import {
   WORK_TYPES,
   type CommissionTier,
   type DepartmentId,
+  type GalleryItem,
   type WorkType,
 } from '../data/portfolioData'
 import { assetUrl } from '../utils/assetUrl'
@@ -60,6 +61,8 @@ const RESULT_STAMP_MS = 1050
 
 interface ContainmentWorkModalProps {
   tier: CommissionTier
+  pauseEscape?: boolean
+  onInspectArtwork?: (item: GalleryItem) => void
   onClose: () => void
   onOrderClick: (dept: DepartmentId) => void
 }
@@ -76,6 +79,8 @@ interface ContainmentWorkModalProps {
  */
 export function ContainmentWorkModal({
   tier,
+  pauseEscape = false,
+  onInspectArtwork,
   onClose,
   onOrderClick,
 }: ContainmentWorkModalProps) {
@@ -94,6 +99,7 @@ export function ContainmentWorkModal({
 
   const [phase, setPhase] = useState<'idle' | 'rolling' | 'stamping'>('idle')
   const [activeWorkType, setActiveWorkType] = useState<WorkType | null>(null)
+  const [brokenExampleUrl, setBrokenExampleUrl] = useState<string | null>(null)
   const [rolls, setRolls] = useState<BoxRoll[]>(() =>
     isUnlocked ? Array.from({ length: tier.maxPeBoxes }, () => 'pe') : [],
   )
@@ -125,12 +131,13 @@ export function ContainmentWorkModal({
   }, [clearWorkEvent])
 
   useEffect(() => {
+    if (pauseEscape) return
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
+  }, [onClose, pauseEscape])
 
   const riskStyle = RISK_STYLES[tier.risk]
   const peCount = rolls.filter((r) => r === 'pe').length
@@ -401,8 +408,45 @@ export function ContainmentWorkModal({
                   </div>
 
                   {/* Center Character / Specimen inside Room 27 */}
-                  <div className="flex flex-1 items-center justify-center">
-                    {tier.useLaverneRigPreview ? (
+                  <div className="flex min-h-0 w-full flex-1 items-center justify-center py-1">
+                    {tier.example_image_url && brokenExampleUrl !== tier.example_image_url ? (
+                      <button
+                        id="containment-example-artwork-btn"
+                        type="button"
+                        onClick={() => {
+                          if (!onInspectArtwork || !tier.example_image_url) return
+                          playSfx('click')
+                          onInspectArtwork({
+                            id: `tier-example-${tier.id}`,
+                            code: tier.unitCode,
+                            title: `${tier.title} — Example Artwork`,
+                            category: tier.sampleCategory,
+                            riskTag: tier.risk,
+                            year: '2026',
+                            medium: `${tier.risk} Commission Tier // ${tier.background}`,
+                            description: tier.description || tier.samplePreviewNote,
+                            imageUrl: tier.example_image_url,
+                          })
+                        }}
+                        title="Click to inspect artwork full-size"
+                        className="group relative flex h-full max-h-56 w-full cursor-pointer items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F4F39E] sm:max-h-64"
+                      >
+                        <img
+                          src={assetUrl(tier.example_image_url)}
+                          alt={`${tier.title} example artwork`}
+                          loading="lazy"
+                          decoding="async"
+                          onError={() => setBrokenExampleUrl(tier.example_image_url ?? null)}
+                          className="max-h-full max-w-full object-contain drop-shadow-[0_10px_22px_rgba(0,0,0,0.92)] transition-transform duration-200 group-hover:scale-105"
+                        />
+                        {onInspectArtwork && (
+                          <span className="pointer-events-none absolute right-1 bottom-1 inline-flex items-center gap-1 border border-[#F4F39E]/70 bg-[#0A0A0A]/85 px-2 py-0.5 font-mono text-[9px] font-bold tracking-[0.1em] text-[#F4F39E] uppercase opacity-80 transition-opacity group-hover:opacity-100">
+                            <Expand className="h-3 w-3" />
+                            <span>Inspect</span>
+                          </span>
+                        )}
+                      </button>
+                    ) : tier.useLaverneRigPreview ? (
                       <LaverneCompositePreview
                         className="h-36 w-36 sm:h-48 sm:w-48 drop-shadow-[0_8px_16px_rgba(0,0,0,0.85)]"
                         label={`${tier.title} containment chamber preview`}
