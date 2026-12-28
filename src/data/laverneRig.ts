@@ -38,8 +38,9 @@ export type LavernePartId =
 export type LaverneState = 'IDLE' | 'WALK' | 'DRAG' | 'WORK' | 'TALK' | 'ATTACK' | 'DANCE'
 export type WeaponCombatPhase = 'holstered' | 'drawing' | 'aiming' | 'holstering'
 
-export type LaverneEyeVariant = 'open' | 'closed'
-export type LaverneMouthVariant = 'closed' | 'a' | 'e' | 'ou'
+export type LaverneEyeVariant = 'open' | 'closed' | 'battle'
+export type LaverneMouthVariant = 'closed' | 'a' | 'e' | 'ou' | 'battle'
+export type LaverneTalkVariant = 1 | 2
 
 export type DawnOrdealType = 'crimson' | 'amber' | 'green' | 'violet'
 
@@ -63,6 +64,7 @@ export interface LaverneRigPart {
 export const LAVERNE_EYE_FILES: Record<LaverneEyeVariant, string> = {
   open: '15_eyes_open.png',
   closed: '15_eyes_closed.png',
+  battle: '15_eyes_battle.png',
 }
 
 export const LAVERNE_MOUTH_FILES: Record<LaverneMouthVariant, string> = {
@@ -70,6 +72,7 @@ export const LAVERNE_MOUTH_FILES: Record<LaverneMouthVariant, string> = {
   a: '16_mouth_a.png',
   e: '16_mouth_e.png',
   ou: '16_mouth_ou.png',
+  battle: '16_mouth_battle.png',
 }
 
 /**
@@ -117,17 +120,17 @@ export const SOFT_MESH_SPECS: Record<SoftMeshSpec['id'], SoftMeshSpec> = {
   },
   front_hair: {
     id: 'front_hair',
-    label: '20 Front Hair (Bangs)',
+    label: '20 Front Hair (Skull-Locked Bangs)',
     bbox: { x: 138, y: 24, w: 252, h: 238 },
     cols: 4,
-    rows: 5,
-    stiffness: 0.36,
-    damping: 0.89,
-    inertia: 1.05,
-    breeze: 11,
-    gravity: 2,
-    pinnedRows: 2, // crown locked to skull; lower bangs tips flutter smoothly
-    maxDisp: 44,
+    rows: 8,
+    stiffness: 1.0,
+    damping: 0.76,
+    inertia: 0.14,
+    breeze: 2.4,
+    gravity: 0,
+    pinnedRows: 6, // top 65%+ (rows 0..5 of 8) rigidly locked to skull with zero lateral offset
+    maxDisp: 7, // strictly <= ±2.5px on screen — bangs & side-hair NEVER separate from head
   },
   cloak_l: {
     id: 'cloak_l',
@@ -135,13 +138,13 @@ export const SOFT_MESH_SPECS: Record<SoftMeshSpec['id'], SoftMeshSpec> = {
     bbox: { x: 164, y: 256, w: 86, h: 222 },
     cols: 3,
     rows: 8,
-    stiffness: 0.24,
-    damping: 0.88,
-    inertia: 1.45,
-    breeze: 18,
+    stiffness: 0.28,
+    damping: 0.87,
+    inertia: 1.35,
+    breeze: 16,
     gravity: 3,
-    pinnedRows: 3, // top 25% (rows 0..2 of 8) rigidly locked to Torso collar/shoulders (zero lag)
-    maxDisp: 26, // strictly <= ±12px on screen (~±9.4px) — silky cloth ripple with zero stretching/detaching
+    pinnedRows: 3, // top collar rows rigidly locked to Torso collar/shoulders (zero lag)
+    maxDisp: 24, // strictly <= ±9px on screen — silky cloth ripple with zero detaching
   },
   cloak_r: {
     id: 'cloak_r',
@@ -149,13 +152,13 @@ export const SOFT_MESH_SPECS: Record<SoftMeshSpec['id'], SoftMeshSpec> = {
     bbox: { x: 236, y: 250, w: 108, h: 232 },
     cols: 3,
     rows: 8,
-    stiffness: 0.24,
-    damping: 0.88,
-    inertia: 1.45,
-    breeze: 18,
+    stiffness: 0.28,
+    damping: 0.87,
+    inertia: 1.35,
+    breeze: 16,
     gravity: 3,
-    pinnedRows: 3, // top 25% (rows 0..2 of 8) rigidly locked to Torso collar/shoulders (zero lag)
-    maxDisp: 26, // strictly <= ±12px on screen (~±9.4px) — silky cloth ripple with zero stretching/detaching
+    pinnedRows: 3, // top collar rows rigidly locked to Torso collar/shoulders (zero lag)
+    maxDisp: 24, // strictly <= ±9px on screen — silky cloth ripple with zero detaching
   },
 }
 
@@ -434,15 +437,18 @@ export function localBoneMatrix(
   ty: number,
   rotDeg: number,
   flipX = false,
+  scaleX = 1,
+  scaleY = 1,
 ): Mat2D {
   const rad = (rotDeg * Math.PI) / 180
   const cos = Math.cos(rad)
   const sin = Math.sin(rad)
-  const sx = flipX ? -1 : 1
+  const sx = (flipX ? -1 : 1) * scaleX
+  const sy = scaleY
   const a = cos * sx
   const b = sin * sx
-  const c = -sin
-  const d = cos
+  const c = -sin * sy
+  const d = cos * sy
   const e = pivotX + tx - (a * pivotX + c * pivotY)
   const f = pivotY + ty - (b * pivotX + d * pivotY)
   return [a, b, c, d, e, f]
@@ -457,13 +463,17 @@ export function localBoneMatrixCss(
   offset: BonePoseOffset | undefined,
   displayScale: number,
 ): string {
+  const px = offset?.pivotX ?? part.pivotX
+  const py = offset?.pivotY ?? part.pivotY
   const [a, b, c, d, e, f] = localBoneMatrix(
-    part.pivotX,
-    part.pivotY,
+    px,
+    py,
     part.x + (offset?.tx ?? 0),
     part.y + (offset?.ty ?? 0),
     offset?.rot ?? 0,
     Boolean(offset?.flipX),
+    offset?.scaleX ?? 1,
+    offset?.scaleY ?? 1,
   )
   return `matrix(${a.toFixed(4)}, ${b.toFixed(4)}, ${c.toFixed(4)}, ${d.toFixed(4)}, ${(e * displayScale).toFixed(2)}, ${(f * displayScale).toFixed(2)})`
 }
@@ -472,7 +482,14 @@ export interface BonePoseOffset {
   tx?: number
   ty?: number
   rot?: number
+  scaleX?: number
+  scaleY?: number
   flipX?: boolean
+  /** Optional per-pose pivot override in 540x540 rig pixels (e.g. top-of-torso or bottom-of-legs during dance) */
+  pivotX?: number
+  pivotY?: number
+  /** Optional per-pose parent override (e.g. planted-foot bottom-up leg chain during dance) */
+  parentOverride?: LavernePartId | null
 }
 
 export type RigPoseMap = Partial<Record<LavernePartId, BonePoseOffset>>
@@ -486,7 +503,8 @@ export interface SolvedBone {
 
 /**
  * Compute hierarchical Forward Kinematics world CSS transforms for all 20 parts.
- * Supports dynamic weapon parent override (`torso` when holstered -> `hand_r` when drawn!).
+ * Supports dynamic weapon parent override (`torso` when holstered -> `hand_r` when drawn!),
+ * per-pose dynamic pivot overrides, squash-and-stretch (`scaleX`/`scaleY`), and parent overrides.
  */
 export function solveForwardKinematics(
   parts: LaverneRigPart[],
@@ -509,17 +527,25 @@ export function solveForwardKinematics(
     if (!part) return [1, 0, 0, 1, 0, 0]
 
     const p = pose[id]
+    const px = p?.pivotX ?? part.pivotX
+    const py = p?.pivotY ?? part.pivotY
     const local = localBoneMatrix(
-      part.pivotX,
-      part.pivotY,
+      px,
+      py,
       part.x + (p?.tx ?? 0),
       part.y + (p?.ty ?? 0),
       p?.rot ?? 0,
       Boolean(p?.flipX),
+      p?.scaleX ?? 1,
+      p?.scaleY ?? 1,
     )
 
     const parentId =
-      id === 'weapon' && weaponParentOverride !== undefined ? weaponParentOverride : part.parent
+      p?.parentOverride !== undefined
+        ? p.parentOverride
+        : id === 'weapon' && weaponParentOverride !== undefined
+          ? weaponParentOverride
+          : part.parent
 
     const world = parentId ? mulMat2D(getWorld(parentId), local) : local
     worldCache.set(id, world)
@@ -530,11 +556,14 @@ export function solveForwardKinematics(
 
   for (const part of parts) {
     const mat = getWorld(part.id)
+    const p = pose[part.id]
+    const px = p?.pivotX ?? part.pivotX
+    const py = p?.pivotY ?? part.pivotY
     const [a, b, c, d, e, f] = mat
     const es = e * displayScale
     const fs = f * displayScale
-    const pivotScreenX = (a * part.pivotX + c * part.pivotY + e) * displayScale
-    const pivotScreenY = (b * part.pivotX + d * part.pivotY + f) * displayScale
+    const pivotScreenX = (a * px + c * py + e) * displayScale
+    const pivotScreenY = (b * px + d * py + f) * displayScale
     result[part.id] = {
       matrix: mat,
       matrixCss: `matrix(${a.toFixed(4)}, ${b.toFixed(4)}, ${c.toFixed(4)}, ${d.toFixed(4)}, ${es.toFixed(2)}, ${fs.toFixed(2)})`,

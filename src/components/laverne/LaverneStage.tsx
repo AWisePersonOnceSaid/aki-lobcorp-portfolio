@@ -17,10 +17,12 @@ import {
   type LavernePartId,
   type LaverneRigPart,
   type LaverneState,
+  type LaverneTalkVariant,
   type SoftMeshSpec,
   type WeaponCombatPhase,
 } from '../../data/laverneRig'
 import { LAVERNE_LAYERS, LOBCORP_ASSETS } from '../../data/portfolioData'
+import { supabase } from '../../lib/supabaseClient'
 import { assetUrl } from '../../utils/assetUrl'
 import { LaverneRigCalibrator } from './LaverneRigCalibrator'
 import { computeLavernePose } from './lavernePoseEngine'
@@ -137,6 +139,7 @@ interface RenderSnapshot {
   y: number
   facing: 'left' | 'right'
   state: LaverneState
+  talkVariant: LaverneTalkVariant
   scaleX: number
   scaleY: number
   timeSec: number
@@ -164,6 +167,9 @@ function clamp(v: number, min: number, max: number): number {
 
 function isLocalhostEnv(): boolean {
   if (typeof window === 'undefined') return false
+  if (new URLSearchParams(window.location.search).get('preview') === 'public') {
+    return false
+  }
   const host = window.location.hostname
   return host === 'localhost' || host === '127.0.0.1' || host === '::1'
 }
@@ -183,13 +189,11 @@ interface LaverneStageProps {
 }
 
 /**
- * Interactive 24-File Rigged Page Doll (Agent Laverne) + Randomized 4 Dawn Ordeals.
+ * Interactive 26-File Rigged Page Doll (Agent Laverne) + Randomized 4 Dawn Ordeals.
  *
- * - Desktop (`liteMode=false`): Full Walk, Tap/Talk, Drag & Drop swing physics, Work,
- *   128 BPM Nugget Dance, Ranged Crossbow Ordeal Suppression, and `Alt+Shift+C` Rig & Mesh Editor.
- * - Tablet (`liteMode=true`): Walk, Blink, Tap/Talk, Work, Dance, and Dawn Ordeal Suppression,
- *   with drag-and-drop strictly disabled (so touch scroll is never hijacked) and Rig Calibrator hidden.
- * - Mobile (`<768px`): Unmounted completely in `MainFacilityHub`.
+ * - Public visitors: clean game-authentic doll with zero debug buttons or status overlays.
+ * - Dev / Admin (`localhost` or authenticated Supabase admin session): unlocks floating
+ *   `[SUPPRESS]` / `[DANCE]` test controls, live state badge, and `Alt+Shift+C` Rig Calibrator.
  */
 export function LaverneStage({ liteMode = false }: LaverneStageProps) {
   const {
@@ -216,7 +220,33 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
   const [showMeshOverlay, setShowMeshOverlay] = useState(true)
   const [forcedState, setForcedState] = useState<LaverneState | null>(null)
   const [isHovered, setIsHovered] = useState(false)
-  const [showLocalhostRigBtn] = useState<boolean>(() => isLocalhostEnv())
+  const [isLocalhost] = useState<boolean>(() => isLocalhostEnv())
+  const [isAdminSession, setIsAdminSession] = useState<boolean>(false)
+
+  // Strictly Dev (localhost) or authenticated Supabase Admin session
+  const isDevOrAdmin = isLocalhost || isAdminSession
+
+  useEffect(() => {
+    if (!supabase) return
+    let active = true
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (active) setIsAdminSession(Boolean(data.session))
+      })
+      .catch(() => {
+        if (active) setIsAdminSession(false)
+      })
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (active) setIsAdminSession(Boolean(session))
+    })
+    return () => {
+      active = false
+      subscription.unsubscribe()
+    }
+  }, [])
 
   const [speech, setSpeech] = useState<SpeechBubbleState | null>(null)
   const [mouth, setMouth] = useState<LaverneMouthVariant>('closed')
@@ -229,6 +259,7 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
     y: 0,
     facing: 'right',
     state: 'IDLE',
+    talkVariant: 1,
     scaleX: 1,
     scaleY: 1,
     timeSec: 0,
@@ -253,7 +284,7 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
     cloak_r: createVerletMesh(SOFT_MESH_SPECS.cloak_r),
   })
 
-  const effectiveCalibratorOpen = !liteMode && calibratorOpen
+  const effectiveCalibratorOpen = !liteMode && isDevOrAdmin && calibratorOpen
   const calibratorOpenRef = useRef(effectiveCalibratorOpen)
   const showMeshOverlayRef = useRef(showMeshOverlay)
   const selectedMeshIdRef = useRef(selectedMeshId)
@@ -290,6 +321,7 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
     flipImpulse: 0,
     windGustX: 0,
     state: 'IDLE' as LaverneState,
+    talkVariant: 1 as LaverneTalkVariant,
     aiTimer: 2.6,
     patrolTargetX: 460,
     pendulumDeg: 0,
@@ -323,7 +355,9 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
     lastLine: '',
   })
 
-  const forcedStateRef = useRef<LaverneState | null>(liteMode ? null : forcedState)
+  const forcedStateRef = useRef<LaverneState | null>(
+    !liteMode && isDevOrAdmin ? forcedState : null,
+  )
   const isHoveredRef = useRef<boolean>(isHovered)
   const activeDialogueOpenRef = useRef<boolean>(Boolean(activeDialogue))
   const playSfxRef = useRef(playSfx)
@@ -332,8 +366,8 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
   const lastWorkStartedRef = useRef<number>(0)
 
   useEffect(() => {
-    forcedStateRef.current = liteMode ? null : forcedState
-  }, [forcedState, liteMode])
+    forcedStateRef.current = !liteMode && isDevOrAdmin ? forcedState : null
+  }, [forcedState, isDevOrAdmin, liteMode])
 
   useEffect(() => {
     isHoveredRef.current = isHovered
@@ -351,7 +385,7 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
     suppressOrdealRef.current = suppressOrdeal
   }, [suppressOrdeal])
 
-  // Preload all 24 Laverne PNGs (binding the 4 soft-mesh textures directly)
+  // Preload all 26 Laverne PNGs (binding the 4 soft-mesh textures directly)
   useEffect(() => {
     const imgs: HTMLImageElement[] = []
     for (const filename of LAVERNE_LAYERS) {
@@ -370,8 +404,12 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
   }, [])
 
   const speakLine = useCallback((tag: string, text: string, holdSec = 4.6) => {
-    simRef.current.lastLine = text
-    simRef.current.talkHoldUntil = performance.now() / 1000 + holdSec
+    const sim = simRef.current
+    sim.lastLine = text
+    sim.talkHoldUntil = performance.now() / 1000 + holdSec
+    // Randomize between Talking 1 (Thinking Pose) and Talking 2 (Bouncy Upward Talk)
+    const flipChance = Math.random()
+    sim.talkVariant = flipChance < 0.72 ? (sim.talkVariant === 1 ? 2 : 1) : sim.talkVariant
     speechIdRef.current += 1
     setSpeech({
       id: speechIdRef.current,
@@ -418,9 +456,9 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
     return () => window.clearTimeout(tick)
   }, [speech])
 
-  // Developer Rig & Mesh Calibrator shortcut: Alt + Shift + C (desktop ONLY, disabled in Lite Mode)
+  // Developer/Admin Rig & Mesh Calibrator shortcut: Alt + Shift + C (strictly Dev/Admin desktop ONLY)
   useEffect(() => {
-    if (liteMode) return
+    if (liteMode || !isDevOrAdmin) return
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.altKey && e.shiftKey && e.key.toLowerCase() === 'c') {
         e.preventDefault()
@@ -429,7 +467,7 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [liteMode])
+  }, [isDevOrAdmin, liteMode])
 
   // React to Containment Unit `activeWorkEvent` -> WORK state + [WORK] dialogue
   useEffect(() => {
@@ -463,6 +501,9 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
     if (laverneCommand.action === 'talk') {
       if (sim.state === 'DANCE') {
         sim.danceHoldUntil = 0
+      }
+      if (!sim.isDragging && (!sim.enemy || sim.enemy.dead)) {
+        sim.state = 'TALK'
       }
       const line = pickRandom(portfolioData.laverneDialogues.idleClick, sim.lastLine)
       const timer = window.setTimeout(() => {
@@ -1067,23 +1108,35 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
         const mesh = softMeshesRef.current[partId]
         const isCloakL = partId === 'cloak_l'
         const isCloakR = partId === 'cloak_r'
-        // Cloak L & R sway opposite each other on idle & flare opposite on dropping (clamped <= ±12px!)
+        const isFrontHair = partId === 'front_hair'
+        // Cloak L & R sway opposite each other on idle & flare opposite on dropping (clamped <= ±9px!)
         const breezeSign = isCloakL ? -1 : 1
         let outwardFlareX = 0
         if (isCloakL) {
-          outwardFlareX = -(dropFactor * 24 + (sim.state === 'IDLE' ? 5 : sim.state === 'DANCE' ? 8 : 0))
+          outwardFlareX = -(dropFactor * 20 + (sim.state === 'IDLE' ? 4 : sim.state === 'DANCE' ? 7 : 0))
         } else if (isCloakR) {
-          outwardFlareX = dropFactor * 24 + (sim.state === 'IDLE' ? 5 : sim.state === 'DANCE' ? 8 : 0)
+          outwardFlareX = dropFactor * 20 + (sim.state === 'IDLE' ? 4 : sim.state === 'DANCE' ? 7 : 0)
         }
-        const dropLiftY =
-          isCloakL || isCloakR ? -dropFactor * 16 : -dropFactor * 42
+        const dropLiftY = isFrontHair
+          ? -dropFactor * 3
+          : isCloakL || isCloakR
+            ? -dropFactor * 14
+            : -dropFactor * 42
 
         stepVerletMesh(mesh, dt, {
-          inertiaX: isCloakL || isCloakR ? clamp(inertiaX, -22, 22) : inertiaX,
-          inertiaY,
-          impulseX: isCloakL || isCloakR ? clamp(impulseX, -8, 8) : impulseX,
+          inertiaX: isFrontHair
+            ? clamp(inertiaX, -6, 6)
+            : isCloakL || isCloakR
+              ? clamp(inertiaX, -20, 20)
+              : inertiaX,
+          inertiaY: isFrontHair ? clamp(inertiaY, -3, 3) : inertiaY,
+          impulseX: isFrontHair
+            ? clamp(impulseX, -2, 2)
+            : isCloakL || isCloakR
+              ? clamp(impulseX, -8, 8)
+              : impulseX,
           timeSec,
-          turbulence,
+          turbulence: isFrontHair ? Math.min(0.6, turbulence) : turbulence,
           breezeSign,
           outwardFlareX,
           dropLiftY,
@@ -1102,9 +1155,20 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
       }
 
       // 9. Commit React visual snapshot smoothly (~55-60fps)
-      // Force closed eyes (15_eyes_closed.png) continuously during 128 BPM Nugget Dance!
+      // - DANCE: closed eyes (15_eyes_closed.png)
+      // - ATTACK / drawn crossbow: fierce battle eyes (15_eyes_battle.png)
+      // - Default: open eyes with natural periodic blinks
+      const isBattleMode = sim.state === 'ATTACK' || sim.weaponPhase !== 'holstered'
       const eyeVariant: LaverneEyeVariant =
-        sim.state === 'DANCE' || sim.blinkClosingFor > 0 ? 'closed' : 'open'
+        sim.state === 'DANCE'
+          ? 'closed'
+          : isBattleMode
+            ? sim.blinkClosingFor > 0
+              ? 'closed'
+              : 'battle'
+            : sim.blinkClosingFor > 0
+              ? 'closed'
+              : 'open'
 
       if (now - lastEmitTs >= 17) {
         lastEmitTs = now
@@ -1113,6 +1177,7 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
           y: sim.y,
           facing: sim.facing,
           state: sim.state,
+          talkVariant: sim.talkVariant,
           scaleX: sim.squashX,
           scaleY: sim.squashY,
           timeSec,
@@ -1293,17 +1358,17 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
     weaponDrawT: snap.weaponDrawT,
     recoilAmount: snap.recoilAmount,
     dropFactor: snap.dropFactor,
+    talkVariant: snap.talkVariant,
   })
 
   const fk = solveForwardKinematics(rigParts, pose, DISPLAY_SCALE, 'torso')
   const weaponInFront = snap.weaponDrawT >= 0.45
   const canvasPixelSize = Math.round(DOLL_SIZE * 2)
 
-  // Continuous rhythmic squash-and-stretch (scaleY 0.96 -> 1.03) on every 128 BPM dance beat
-  const danceBeat = ((snap.timeSec / 0.46875) % 4 + 4) % 4
-  const danceScaleY =
-    snap.state === 'DANCE' ? 0.96 + Math.abs(Math.sin(danceBeat * Math.PI)) * 0.07 : 1
-  const danceScaleX = snap.state === 'DANCE' ? 1 / Math.sqrt(danceScaleY) : 1
+  // Fierce battle mouth (`16_mouth_battle.png`) automatically activates when drawing/aiming crossbow
+  const isBattleFace = snap.state === 'ATTACK' || snap.weaponPhase !== 'holstered'
+  const effectiveMouth: LaverneMouthVariant =
+    isBattleFace && (mouth === 'closed' || snap.recoilAmount > 0.15) ? 'battle' : mouth
 
   // Extract Torso+Cloak and Arm L/R parts for strictly nested DOM bone containers!
   const torsoPart = rigParts.find((p) => p.id === 'torso')!
@@ -1318,6 +1383,17 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
   const otherParts = rigParts.filter(
     (p) => !TORSO_NESTED_IDS.has(p.id) && !ARM_NESTED_IDS.has(p.id),
   )
+
+  // Dynamically raise Left Arm in front of head (zIndex 22 > front_hair 20)
+  // whenever it swings up during Dance OR rests near her chin during Thinking Pose!
+  const leftArmRaisedInDance = snap.state === 'DANCE' && (pose.upper_arm_l?.rot ?? 0) > 48
+  const leftArmInFrontOfHead =
+    leftArmRaisedInDance || (snap.state === 'TALK' && snap.talkVariant === 1)
+  const leftArmZIndex = leftArmInFrontOfHead
+    ? 22
+    : snap.state === 'WORK'
+      ? 14
+      : upperArmLPart.zIndex
 
   return (
     <div
@@ -1511,13 +1587,18 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
       ))}
 
       {/* ================================================================
-          AGENT LAVERNE — 24-FILE RIGGED PAGE DOLL WITH TORSO-LOCKED CLOAK
+          AGENT LAVERNE — 26-FILE RIGGED PAGE DOLL WITH TORSO-LOCKED CLOAK
          ================================================================ */}
       <div
         id="laverne-page-doll"
         data-state={snap.state}
         data-facing={snap.facing}
         data-lite-mode={liteMode ? 'true' : 'false'}
+        data-dev-admin={isDevOrAdmin ? 'true' : 'false'}
+        data-eye-variant={snap.eye}
+        data-mouth-variant={effectiveMouth}
+        data-talk-variant={snap.talkVariant}
+        data-left-arm-z={leftArmZIndex}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
@@ -1542,7 +1623,7 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
         {speech && (
           <div
             id="laverne-speech-bubble"
-            className="pointer-events-none absolute bottom-[calc(100%+30px)] left-1/2 z-50 w-[268px] -translate-x-1/2 border-2 border-[#F4F39E] bg-[#0B0D0F]/95 px-3 py-2 shadow-[0_8px_28px_rgba(0,0,0,0.88)]"
+            className="pointer-events-none absolute bottom-[calc(100%+20px)] left-1/2 z-50 w-[268px] -translate-x-1/2 border-2 border-[#F4F39E] bg-[#0B0D0F]/95 px-3 py-2 shadow-[0_8px_28px_rgba(0,0,0,0.88)]"
           >
             <div className="mb-1 flex items-center justify-between border-b border-[#F4F39E]/25 pb-0.5 font-mono text-[9px] font-bold tracking-[0.14em] uppercase">
               <span
@@ -1568,51 +1649,54 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
           </div>
         )}
 
-        {/* Action Controls: [SUPPRESS] & [DANCE] (always tappable on Tablet Lite Mode, hover on PC) */}
-        <div
-          className={`absolute -top-7 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap transition-opacity duration-150 ${
-            liteMode || isHovered || effectiveCalibratorOpen
-              ? 'opacity-100'
-              : 'pointer-events-none opacity-0'
-          }`}
-        >
-          <button
-            id="laverne-suppress-btn"
-            type="button"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={handleManualSuppressClick}
-            className="flex cursor-pointer items-center gap-1 border border-[#E63946] bg-[#1C080B]/95 px-2 py-0.5 font-mono text-[10px] font-bold tracking-[0.1em] text-[#FF6B76] uppercase shadow-[0_0_14px_rgba(230,57,70,0.45)] transition-colors hover:bg-[#E63946] hover:text-white"
-            title={
-              activeOrdeal
-                ? 'Ordeal suppression already in progress'
-                : 'Spawn a random Dawn Ordeal for Laverne to shoot down'
-            }
-          >
-            <ShieldAlert className="h-3 w-3" />
-            <span>{activeOrdeal ? '[ENGAGING]' : '[SUPPRESS]'}</span>
-          </button>
-          <button
-            id="laverne-dance-btn"
-            type="button"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={handleDanceClick}
-            className={`flex cursor-pointer items-center gap-1 border px-2 py-0.5 font-mono text-[10px] font-bold tracking-[0.1em] uppercase transition-colors ${
-              snap.state === 'DANCE'
-                ? 'border-[#1EF232] bg-[#1EF232] text-[#0A0A0A]'
-                : 'border-[#F4F39E]/80 bg-[#14140D]/95 text-[#F4F39E] hover:bg-[#F4F39E] hover:text-[#0A0A0A]'
+        {/* DEV/ADMIN-ONLY Floating Test Controls ([SUPPRESS], [DANCE], & State Debug Badge) */}
+        {isDevOrAdmin && (
+          <div
+            id="laverne-dev-controls"
+            className={`absolute -top-7 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap transition-opacity duration-150 ${
+              isHovered || effectiveCalibratorOpen
+                ? 'opacity-100'
+                : 'pointer-events-none opacity-0'
             }`}
-            title="Play 128 BPM Lobotomy Corp Nugget Dance emote"
           >
-            <Music className="h-3 w-3" />
-            <span>[DANCE]</span>
-          </button>
-          {effectiveCalibratorOpen && (
-            <span className="inline-flex items-center gap-1 border border-[#1EF232] bg-[#0B140D]/95 px-1.5 py-0.5 font-mono text-[9px] font-bold text-[#1EF232] uppercase">
-              <Sliders className="h-2.5 w-2.5" />
-              {snap.state}
-            </span>
-          )}
-        </div>
+            <button
+              id="laverne-suppress-btn"
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={handleManualSuppressClick}
+              className="flex cursor-pointer items-center gap-1 border border-[#E63946] bg-[#1C080B]/95 px-2 py-0.5 font-mono text-[10px] font-bold tracking-[0.1em] text-[#FF6B76] uppercase shadow-[0_0_14px_rgba(230,57,70,0.45)] transition-colors hover:bg-[#E63946] hover:text-white"
+              title={
+                activeOrdeal
+                  ? 'Ordeal suppression already in progress'
+                  : 'Spawn a random Dawn Ordeal for Laverne to shoot down'
+              }
+            >
+              <ShieldAlert className="h-3 w-3" />
+              <span>{activeOrdeal ? '[ENGAGING]' : '[SUPPRESS]'}</span>
+            </button>
+            <button
+              id="laverne-dance-btn"
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={handleDanceClick}
+              className={`flex cursor-pointer items-center gap-1 border px-2 py-0.5 font-mono text-[10px] font-bold tracking-[0.1em] uppercase transition-colors ${
+                snap.state === 'DANCE'
+                  ? 'border-[#1EF232] bg-[#1EF232] text-[#0A0A0A]'
+                  : 'border-[#F4F39E]/80 bg-[#14140D]/95 text-[#F4F39E] hover:bg-[#F4F39E] hover:text-[#0A0A0A]'
+              }`}
+              title="Play 128 BPM Lobotomy Corp Nugget Dance emote"
+            >
+              <Music className="h-3 w-3" />
+              <span>[DANCE]</span>
+            </button>
+            {effectiveCalibratorOpen && (
+              <span className="inline-flex items-center gap-1 border border-[#1EF232] bg-[#0B140D]/95 px-1.5 py-0.5 font-mono text-[9px] font-bold text-[#1EF232] uppercase">
+                <Sliders className="h-2.5 w-2.5" />
+                {snap.state}
+              </span>
+            )}
+          </div>
+        )}
 
         {/* Floating Music Notes while Dancing */}
         {snap.state === 'DANCE' && (
@@ -1651,22 +1735,23 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
           }}
         />
 
-        {/* Rigged 20-Slot (24-File) Character Container */}
+        {/* Rigged 20-Slot (26-File) Character Container */}
         <div
           className="relative h-full w-full origin-bottom"
           style={{
-            transform: `scaleX(${(snap.facing === 'right' ? -1 : 1) * snap.scaleX * danceScaleX}) scaleY(${snap.scaleY * danceScaleY})`,
+            transform: `scaleX(${(snap.facing === 'right' ? -1 : 1) * snap.scaleX}) scaleY(${snap.scaleY})`,
           }}
         >
           {/* ==============================================================
               STRICTLY NESTED DOM ARM L HIERARCHY:
-              Torso -> Upper Arm L -> Lower Arm L -> Hand L (+ Work Note behind Hand L)
+              Torso -> Upper Arm L -> Lower Arm L -> Hand L (+ Work Note)
+              Dynamically lifts above Head (zIndex 22) during Dance upswing & Thinking Pose!
              ============================================================== */}
           <div
             data-arm-group="left"
             className="pointer-events-none absolute top-0 left-0 h-full w-full will-change-transform"
             style={{
-              zIndex: snap.state === 'WORK' ? 14 : upperArmLPart.zIndex,
+              zIndex: leftArmZIndex,
               transformOrigin: '0 0',
               transform: fk.torso.matrixCss,
             }}
@@ -1974,7 +2059,7 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
             if (part.id === 'eyes') {
               filename = LAVERNE_EYE_FILES[snap.eye]
             } else if (part.id === 'mouth') {
-              filename = LAVERNE_MOUTH_FILES[mouth]
+              filename = LAVERNE_MOUTH_FILES[effectiveMouth]
             }
 
             return (
@@ -1997,7 +2082,7 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
             )
           })}
 
-          {/* LIVE SPINE 2D BONE SKELETON OVERLAY (desktop Rig Editor only) */}
+          {/* LIVE SPINE 2D BONE SKELETON OVERLAY (Dev/Admin desktop Rig Editor only) */}
           {effectiveCalibratorOpen && showBoneOverlay && (
             <svg
               id="laverne-bone-skeleton-overlay"
@@ -2053,8 +2138,8 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
         </div>
       </div>
 
-      {/* Discreet Localhost [RIG] Button (Desktop PC ONLY — hidden in Tablet Lite Mode) */}
-      {!liteMode && showLocalhostRigBtn && (
+      {/* Discreet Dev/Admin [RIG] Button (strictly localhost or authenticated Supabase admin ONLY) */}
+      {!liteMode && isDevOrAdmin && (
         <button
           id="localhost-rig-toggle-btn"
           type="button"
