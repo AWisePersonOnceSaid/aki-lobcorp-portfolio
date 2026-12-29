@@ -17,6 +17,7 @@ import {
 } from '../data/laverneRig'
 import { PORTFOLIO_DATA, type PortfolioDataset } from '../data/portfolioData'
 import { useDeviceState } from '../hooks/useDeviceState'
+import { fetchLaverneAnimations, type LaverneAnimationMap } from '../lib/laverneAnimator'
 import { fetchLivePortfolioDataset } from '../lib/supabasePortfolio'
 import { soundEngine, type BgmTrackId } from '../utils/soundEngine'
 import {
@@ -81,6 +82,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
 
   const [portfolioData, setPortfolioData] = useState<PortfolioDataset>(PORTFOLIO_DATA)
   const portfolioDataRef = useRef<PortfolioDataset>(PORTFOLIO_DATA)
+  const [laverneAnimations, setLaverneAnimations] = useState<LaverneAnimationMap>({})
 
   const [phase, setPhase] = useState<FacilityPhase>('loading')
   const [soundMuted, setSoundMuted] = useState<boolean>(() =>
@@ -126,12 +128,21 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
     setPortfolioData(live)
   }, [])
 
+  const refreshLaverneAnimations = useCallback(async () => {
+    const clips = await fetchLaverneAnimations()
+    setLaverneAnimations(clips)
+  }, [])
+
   useEffect(() => {
     let active = true
     void fetchLivePortfolioDataset().then((live) => {
       if (!active) return
       portfolioDataRef.current = live
       setPortfolioData(live)
+    })
+    void fetchLaverneAnimations().then((clips) => {
+      if (!active) return
+      setLaverneAnimations(clips)
     })
     return () => {
       active = false
@@ -539,6 +550,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       plainMode,
       showSprite,
       portfolioData,
+      laverneAnimations,
       unlockedTiers,
       activeWorkEvent,
       activeOrdeal,
@@ -566,6 +578,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       dispatchLaverneAction,
       playSfx,
       refreshPortfolioData,
+      refreshLaverneAnimations,
     }),
     [
       deviceState,
@@ -577,6 +590,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       plainMode,
       showSprite,
       portfolioData,
+      laverneAnimations,
       unlockedTiers,
       activeWorkEvent,
       activeOrdeal,
@@ -604,6 +618,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       dispatchLaverneAction,
       playSfx,
       refreshPortfolioData,
+      refreshLaverneAnimations,
     ],
   )
 

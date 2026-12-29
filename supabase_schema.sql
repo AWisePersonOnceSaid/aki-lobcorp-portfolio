@@ -617,3 +617,32 @@ create policy "Authenticated can delete comment-media"
   on storage.objects for delete
   to authenticated
   using (bucket_id = 'comment-media');
+
+-- ----------------------------------------------------------------------------
+-- 6. LAVERNE SPINE 2D ANIMATION STUDIO CLIPS (`laverne_animations`)
+-- ----------------------------------------------------------------------------
+create table if not exists public.laverne_animations (
+  clip_name text primary key
+    check (clip_name in ('idle', 'walk', 'dance', 'talk1', 'talk2', 'work', 'suppress')),
+  duration_ms integer not null default 1000,
+  loop boolean not null default true,
+  rig_overrides jsonb not null default '{}'::jsonb,
+  tracks jsonb not null default '{"bones":{},"sprites":[]}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.laverne_animations enable row level security;
+
+drop policy if exists "Public can read laverne_animations" on public.laverne_animations;
+create policy "Public can read laverne_animations"
+  on public.laverne_animations for select
+  to anon, authenticated
+  using (true);
+
+drop policy if exists "Authenticated can manage laverne_animations" on public.laverne_animations;
+create policy "Authenticated can manage laverne_animations"
+  on public.laverne_animations for all
+  to authenticated
+  using (true)
+  with check (true);
+

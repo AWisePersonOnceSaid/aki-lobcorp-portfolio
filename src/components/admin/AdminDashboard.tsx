@@ -4,6 +4,7 @@ import type { Session } from '@supabase/supabase-js'
 import {
   CheckCircle2,
   ExternalLink,
+  Film,
   Image as ImageIcon,
   Loader2,
   LogOut,
@@ -17,6 +18,10 @@ import {
 } from 'lucide-react'
 import { useFacility } from '../../context/useFacility'
 import type { CommissionStatus } from '../../data/portfolioData'
+import {
+  fetchLaverneAnimations,
+  type LaverneAnimationMap,
+} from '../../lib/laverneAnimator'
 import { isSupabaseConfigured, supabase } from '../../lib/supabaseClient'
 import {
   fetchBulletinComments,
@@ -38,6 +43,7 @@ import {
   type SiteSettingsRow,
 } from '../../lib/supabasePortfolio'
 import { LobCorpEmblem } from '../LobCorpEmblem'
+import { AdminAnimatorTab } from './animator/AdminAnimatorTab'
 import { AdminCommentsTab } from './AdminCommentsTab'
 import { AdminDialoguesTab } from './AdminDialoguesTab'
 import { AdminDoodlesTab } from './AdminDoodlesTab'
@@ -46,7 +52,14 @@ import { AdminLoginGate } from './AdminLoginGate'
 import { AdminPricingTosTab } from './AdminPricingTosTab'
 import { AdminProfileTab } from './AdminProfileTab'
 
-type AdminTab = 'profile' | 'pricing' | 'gallery' | 'dialogues' | 'comments' | 'doodles'
+type AdminTab =
+  | 'profile'
+  | 'pricing'
+  | 'gallery'
+  | 'dialogues'
+  | 'comments'
+  | 'doodles'
+  | 'animator'
 
 interface ToastState {
   id: number
@@ -89,7 +102,7 @@ const STATUS_BUTTONS: {
 ]
 
 export function AdminDashboard() {
-  const { refreshPortfolioData } = useFacility()
+  const { refreshPortfolioData, refreshLaverneAnimations } = useFacility()
 
   const [authLoading, setAuthLoading] = useState<boolean>(isSupabaseConfigured)
   const [session, setSession] = useState<Session | null>(null)
@@ -109,6 +122,7 @@ export function AdminDashboard() {
   const [dialogues, setDialogues] = useState<DialogueRow[]>(initial.dialogues)
   const [comments, setComments] = useState<BulletinCommentRow[]>([])
   const [doodles, setDoodles] = useState<DoodleSubmissionRow[]>([])
+  const [animationClips, setAnimationClips] = useState<LaverneAnimationMap>({})
 
   const [deletedTierIds, setDeletedTierIds] = useState<string[]>([])
   const [deletedArtworks, setDeletedArtworks] = useState<ArtworkRow[]>([])
@@ -166,7 +180,7 @@ export function AdminDashboard() {
     }
   }, [])
 
-  // Load admin data bundle + public bulletin comments + private doodles once authenticated
+  // Load admin data bundle + public bulletin comments + private doodles + Laverne animation clips
   useEffect(() => {
     if (!session || !supabase) return
     const currentUserId = session.user.id
@@ -175,8 +189,9 @@ export function AdminDashboard() {
       fetchAdminBundle(),
       fetchBulletinComments(),
       fetchDoodleSubmissions(),
+      fetchLaverneAnimations(),
     ])
-      .then(([bundleRes, commentsRes, doodlesRes]) => {
+      .then(([bundleRes, commentsRes, doodlesRes, animsRes]) => {
         if (!mounted) return
         if (bundleRes.status === 'fulfilled') {
           const bundle = bundleRes.value
@@ -201,6 +216,9 @@ export function AdminDashboard() {
         }
         if (doodlesRes.status === 'fulfilled') {
           setDoodles(doodlesRes.value)
+        }
+        if (animsRes.status === 'fulfilled') {
+          setAnimationClips(animsRes.value)
         }
       })
       .finally(() => {
@@ -363,7 +381,11 @@ export function AdminDashboard() {
         </div>
       )}
 
-      <main className="relative z-10 mx-auto max-w-6xl space-y-6 px-4 py-6">
+      <main
+        className={`relative z-10 mx-auto space-y-6 px-4 py-6 ${
+          activeTab === 'animator' ? 'max-w-[1440px]' : 'max-w-6xl'
+        }`}
+      >
         {/* TOP 1-CLICK COMMISSION STATUS BAR */}
         <section
           aria-label="1-Click Live Commission Status"
@@ -428,11 +450,11 @@ export function AdminDashboard() {
           </div>
         </section>
 
-        {/* 6 EASY EDITOR & MODERATION TABS */}
+        {/* 7 EASY EDITOR, MODERATION & ANIMATION STUDIO TABS */}
         <nav
           role="tablist"
           aria-label="Admin Editor Sections"
-          className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6"
+          className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7"
         >
           {(
             [
@@ -442,6 +464,12 @@ export function AdminDashboard() {
               { id: 'dialogues', label: '4. Dialogues', icon: MessageSquare, count: null },
               { id: 'comments', label: '5. Comments', icon: MessageCircle, count: comments.length },
               { id: 'doodles', label: '6. Doodles', icon: Paintbrush, count: doodles.length },
+              {
+                id: 'animator',
+                label: '7. Animator',
+                icon: Film,
+                count: Object.keys(animationClips).length,
+              },
             ] as const
           ).map((tab) => {
             const Icon = tab.icon
@@ -580,6 +608,25 @@ export function AdminDashboard() {
                 onDeleted={(deletedId) =>
                   setDoodles((prev) => prev.filter((d) => d.id !== deletedId))
                 }
+                onToast={showToast}
+              />
+            )}
+
+            {activeTab === 'animator' && (
+              <AdminAnimatorTab
+                savedClips={animationClips}
+                onClipSaved={(savedClip) => {
+                  setAnimationClips((prev) => ({ ...prev, [savedClip.clip_name]: savedClip }))
+                  void refreshLaverneAnimations()
+                }}
+                onClipDeleted={(clipName) => {
+                  setAnimationClips((prev) => {
+                    const next = { ...prev }
+                    delete next[clipName]
+                    return next
+                  })
+                  void refreshLaverneAnimations()
+                }}
                 onToast={showToast}
               />
             )}

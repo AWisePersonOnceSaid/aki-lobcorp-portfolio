@@ -7,6 +7,7 @@ import type {
   WorkType,
 } from '../data/portfolioData'
 import type { DeviceState } from '../hooks/useDeviceState'
+import type { LaverneAnimationMap } from '../lib/laverneAnimator'
 import type { BgmTrackId, WorkOutcome } from '../utils/soundEngine'
 
 export type FacilityPhase = 'loading' | 'hub'
@@ -77,6 +78,7 @@ export interface FacilityContextValue extends DeviceState {
   plainMode: boolean
   showSprite: boolean
   portfolioData: PortfolioDataset
+  laverneAnimations: LaverneAnimationMap
   unlockedTiers: Record<string, boolean>
   activeWorkEvent: ActiveWorkEvent | null
   activeOrdeal: ActiveOrdeal | null
@@ -104,6 +106,7 @@ export interface FacilityContextValue extends DeviceState {
   closeDialogue: () => void
   playSfx: (kind: SfxKind, step?: number) => void
   refreshPortfolioData: () => Promise<void>
+  refreshLaverneAnimations: () => Promise<void>
 }
 
 export const FacilityContext = createContext<FacilityContextValue | null>(null)

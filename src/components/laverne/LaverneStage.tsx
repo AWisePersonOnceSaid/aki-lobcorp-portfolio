@@ -21,6 +21,11 @@ import {
   type WeaponCombatPhase,
 } from '../../data/laverneRig'
 import { LAVERNE_LAYERS, LOBCORP_ASSETS } from '../../data/portfolioData'
+import {
+  evaluateAnimationClip,
+  hasCustomClipContent,
+  type LaverneClipName,
+} from '../../lib/laverneAnimator'
 import { supabase } from '../../lib/supabaseClient'
 import { assetUrl } from '../../utils/assetUrl'
 import { LaverneRigCalibrator } from './LaverneRigCalibrator'
@@ -142,6 +147,7 @@ interface RenderSnapshot {
   scaleX: number
   scaleY: number
   timeSec: number
+  stateElapsedMs: number
   pendulumDeg: number
   pendulumVel: number
   dropFactor: number
@@ -187,6 +193,19 @@ interface LaverneStageProps {
   liteMode?: boolean
 }
 
+function resolveClipNameForState(
+  state: LaverneState,
+  talkVariant: LaverneTalkVariant,
+): LaverneClipName | null {
+  if (state === 'DANCE') return 'dance'
+  if (state === 'IDLE') return 'idle'
+  if (state === 'WALK') return 'walk'
+  if (state === 'WORK') return 'work'
+  if (state === 'ATTACK') return 'suppress'
+  if (state === 'TALK') return talkVariant === 1 ? 'talk1' : 'talk2'
+  return null
+}
+
 /**
  * Interactive 26-File Rigged Page Doll (Agent Laverne) + Randomized 4 Dawn Ordeals.
  *
@@ -197,6 +216,7 @@ interface LaverneStageProps {
 export function LaverneStage({ liteMode = false }: LaverneStageProps) {
   const {
     portfolioData,
+    laverneAnimations,
     activeWorkEvent,
     activeOrdeal,
     activeDialogue,
@@ -204,6 +224,11 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
     suppressOrdeal,
     playSfx,
   } = useFacility()
+
+  const clipClockRef = useRef<{ key: string | null; startSec: number }>({
+    key: null,
+    startSec: 0,
+  })
 
   const [rigParts, setRigParts] = useState<LaverneRigPart[]>(() =>
     DEFAULT_LAVERNE_RIG.map((p) => ({ ...p })),
@@ -261,6 +286,7 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
     scaleX: 1,
     scaleY: 1,
     timeSec: 0,
+    stateElapsedMs: 0,
     pendulumDeg: 0,
     pendulumVel: 0,
     dropFactor: 0,
@@ -1169,6 +1195,12 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
               ? 'closed'
               : 'open'
 
+      const stateClockKey = `${sim.state}:${sim.talkVariant}`
+      if (clipClockRef.current.key !== stateClockKey) {
+        clipClockRef.current = { key: stateClockKey, startSec: timeSec }
+      }
+      const stateElapsedMs = Math.max(0, (timeSec - clipClockRef.current.startSec) * 1000)
+
       if (now - lastEmitTs >= 17) {
         lastEmitTs = now
         setSnap({
@@ -1180,6 +1212,7 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
           scaleX: sim.squashX,
           scaleY: sim.squashY,
           timeSec,
+          stateElapsedMs,
           pendulumDeg: sim.pendulumDeg,
           pendulumVel: sim.pendulumVel,
           dropFactor,
@@ -1321,29 +1354,49 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
     speakLine('AGENT LAVERNE', line, 4.8)
   }
 
-  // Compute current procedural pose & hierarchical 2D FK world transforms
-  const pose = computeLavernePose({
-    state: snap.state,
-    timeSec: snap.timeSec,
-    pendulumDeg: snap.pendulumDeg,
-    pendulumVel: snap.pendulumVel,
-    weaponPhase: snap.weaponPhase,
-    weaponDrawT: snap.weaponDrawT,
-    recoilAmount: snap.recoilAmount,
-    dropFactor: snap.dropFactor,
-    talkVariant: snap.talkVariant,
-  })
+  // Check if a custom saved clip exists in Supabase `laverne_animations` for the active state
+  const activeClipName = resolveClipNameForState(snap.state, snap.talkVariant)
+  const savedCustomClip = activeClipName ? laverneAnimations[activeClipName] : undefined
+  const useCustomClip = Boolean(savedCustomClip && hasCustomClipContent(savedCustomClip))
 
-  const fk = solveForwardKinematics(rigParts, pose, DISPLAY_SCALE, 'torso')
+  const customFrame =
+    useCustomClip && savedCustomClip
+      ? evaluateAnimationClip(savedCustomClip, snap.stateElapsedMs, rigParts)
+      : null
+
+  // Compute current pose & hierarchical 2D FK world transforms (custom Supabase clip OR procedural fallback)
+  const pose = customFrame
+    ? customFrame.pose
+    : computeLavernePose({
+        state: snap.state,
+        timeSec: snap.timeSec,
+        pendulumDeg: snap.pendulumDeg,
+        pendulumVel: snap.pendulumVel,
+        weaponPhase: snap.weaponPhase,
+        weaponDrawT: snap.weaponDrawT,
+        recoilAmount: snap.recoilAmount,
+        dropFactor: snap.dropFactor,
+        talkVariant: snap.talkVariant,
+      })
+
+  const effectiveRigParts = customFrame ? customFrame.parts : rigParts
+  const fk = solveForwardKinematics(
+    effectiveRigParts,
+    pose,
+    DISPLAY_SCALE,
+    customFrame ? undefined : 'torso',
+  )
   const weaponInFront = snap.weaponDrawT >= 0.45
   const canvasPixelSize = Math.round(DOLL_SIZE * 2)
 
   // Fierce battle mouth (`16_mouth_battle.png`) automatically activates when drawing/aiming crossbow
   const isBattleFace = snap.state === 'ATTACK' || snap.weaponPhase !== 'holstered'
+  const effectiveEye: LaverneEyeVariant = customFrame?.eye ?? snap.eye
   const effectiveMouth: LaverneMouthVariant =
-    isBattleFace && (mouth === 'closed' || snap.recoilAmount > 0.15) ? 'battle' : mouth
+    customFrame?.mouth ??
+    (isBattleFace && (mouth === 'closed' || snap.recoilAmount > 0.15) ? 'battle' : mouth)
 
-  // Extract Torso+Cloak and Arm L/R parts for strictly nested DOM bone containers!
+  // Extract Torso+Cloak and Arm L/R parts for strictly nested DOM bone containers (procedural mode)
   const torsoPart = rigParts.find((p) => p.id === 'torso')!
   const cloakLPart = rigParts.find((p) => p.id === 'cloak_l')!
   const cloakRPart = rigParts.find((p) => p.id === 'cloak_r')!
@@ -1357,7 +1410,7 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
     (p) => !TORSO_NESTED_IDS.has(p.id) && !ARM_NESTED_IDS.has(p.id),
   )
 
-  // During BongBong DANCE:
+  // During procedural BongBong DANCE:
   // - ARMBAND ARM (`17_upper_arm_r` -> `19_lower_arm_r` -> `18_hand_r`, Viewer's LEFT under scaleX(-1))
   //   renders strictly ABOVE `13_head.png` (z13) and `20_front_hair.png` (z20) at zIndex 22
   //   so her cheek-fist overlaps the left side of her face cleanly!
@@ -1372,11 +1425,11 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
 
   const rightArmZIndex = snap.state === 'DANCE' ? 22 : upperArmRPart.zIndex
 
-  // Subtle rhythmic body squash-and-stretch (scaleY 0.965 -> 1.03) synced to 0.78s (~154 BPM) dance cycle
+  // Subtle rhythmic body squash-and-stretch (scaleY 0.965 -> 1.03) synced to 0.78s (~154 BPM) procedural dance
   const danceOmega = (snap.timeSec / 0.78) * Math.PI * 2
   const danceBodyScaleY =
-    snap.state === 'DANCE' ? 0.965 + Math.abs(Math.sin(danceOmega)) * 0.065 : 1
-  const danceBodyScaleX = snap.state === 'DANCE' ? 1 / Math.sqrt(danceBodyScaleY) : 1
+    !useCustomClip && snap.state === 'DANCE' ? 0.965 + Math.abs(Math.sin(danceOmega)) * 0.065 : 1
+  const danceBodyScaleX = !useCustomClip && snap.state === 'DANCE' ? 1 / Math.sqrt(danceBodyScaleY) : 1
   // Keep ARMBAND ARM (`17_upper_arm_r`) consistently on Viewer's LEFT side during DANCE!
   const effectiveFacing = snap.state === 'DANCE' ? 'right' : snap.facing
 
@@ -1580,9 +1633,10 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
         data-facing={effectiveFacing}
         data-lite-mode={liteMode ? 'true' : 'false'}
         data-dev-admin={isDevOrAdmin ? 'true' : 'false'}
-        data-eye-variant={snap.eye}
+        data-eye-variant={effectiveEye}
         data-mouth-variant={effectiveMouth}
         data-talk-variant={snap.talkVariant}
+        data-custom-clip={customFrame && activeClipName ? activeClipName : undefined}
         data-left-arm-z={leftArmZIndex}
         data-right-arm-z={rightArmZIndex}
         onPointerDown={handlePointerDown}
@@ -1652,11 +1706,50 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
             transform: `scaleX(${(effectiveFacing === 'right' ? -1 : 1) * snap.scaleX * danceBodyScaleX}) scaleY(${snap.scaleY * danceBodyScaleY})`,
           }}
         >
-          {/* ==============================================================
-              STRICTLY NESTED DOM ARM L HIERARCHY:
-              Torso -> Upper Arm L -> Lower Arm L -> Hand L (+ Work Note)
-              Lifts above Head (zIndex 21) during Talk 1 Thinking Pose; stays behind torso in DANCE.
-             ============================================================== */}
+          {customFrame ? (
+            /* ==============================================================
+               LIVE CUSTOM SUPABASE KEYFRAMED CLIP RENDERER
+               Supports arbitrary parent overrides, pivots, bezier curves,
+               keyframeable z-index swaps, and eye/mouth sprite swaps!
+               ============================================================== */
+            <>
+              {effectiveRigParts.map((part) => {
+                const world = fk[part.id]
+                const isCalibratorFocus = effectiveCalibratorOpen && selectedPartId === part.id
+                const effectiveZ = customFrame.zOverrides[part.id] ?? part.zIndex
+                let filename = part.filename
+                if (part.id === 'eyes') {
+                  filename = LAVERNE_EYE_FILES[effectiveEye]
+                } else if (part.id === 'mouth') {
+                  filename = LAVERNE_MOUTH_FILES[effectiveMouth]
+                }
+                return (
+                  <img
+                    key={`custom-${part.id}`}
+                    src={assetUrl(`/assets/laverne/${filename}`)}
+                    alt=""
+                    draggable={false}
+                    data-rig-part={part.id}
+                    className="pointer-events-none absolute top-0 left-0 h-full w-full object-contain will-change-transform"
+                    style={{
+                      zIndex: effectiveZ,
+                      transformOrigin: '0 0',
+                      transform: world.matrixCss,
+                      filter: isCalibratorFocus
+                        ? 'drop-shadow(0 0 6px rgba(30, 242, 50, 0.95))'
+                        : undefined,
+                    }}
+                  />
+                )
+              })}
+            </>
+          ) : (
+            <>
+              {/* ==============================================================
+                  STRICTLY NESTED DOM ARM L HIERARCHY:
+                  Torso -> Upper Arm L -> Lower Arm L -> Hand L (+ Work Note)
+                  Lifts above Head (zIndex 21) during Talk 1 Thinking Pose; stays behind torso in DANCE.
+                 ============================================================== */}
           <div
             data-arm-group="left"
             className="pointer-events-none absolute top-0 left-0 h-full w-full will-change-transform"
@@ -1992,6 +2085,8 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
               />
             )
           })}
+            </>
+          )}
 
           {/* LIVE SPINE 2D BONE SKELETON OVERLAY (Dev/Admin desktop Rig Editor only) */}
           {effectiveCalibratorOpen && showBoneOverlay && (
@@ -2000,7 +2095,7 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
               viewBox={`0 0 ${DOLL_SIZE} ${DOLL_SIZE}`}
               className="pointer-events-none absolute inset-0 z-50 h-full w-full overflow-visible"
             >
-              {rigParts.map((part) => {
+              {effectiveRigParts.map((part) => {
                 if (!part.parent) return null
                 const childBone = fk[part.id]
                 const parentBone = fk[part.parent]
