@@ -127,12 +127,11 @@ export function GalleryLightboxModal({
                 SPECIMEN SLOT RESERVED
               </div>
               <p className="mt-2 font-mono text-xs leading-relaxed text-[#A9A86D]">
-                Drop your finished artwork file at{' '}
+                Artwork preview for{' '}
                 <code className="text-[#35C97B]">
-                  {item.placeholderSlot ?? 'public/assets/portfolio/'}
+                  {item.placeholderSlot ?? 'this containment slot'}
                 </code>{' '}
-                (or upload via the upcoming Supabase <code>/admin</code> panel) to populate this
-                containment slot automatically.
+                is currently archived. Check back soon!
               </p>
             </div>
           )}

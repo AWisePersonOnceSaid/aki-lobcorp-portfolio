@@ -255,7 +255,7 @@ export function AnonymousDoodlePad() {
           </div>
         </div>
         <span
-          title="Doodles are private and only visible to Aki in /admin"
+          title="Doodles are strictly private and sent directly to Aki"
           className="inline-flex items-center gap-1 border border-[#E63946]/70 bg-[#260E12] px-2 py-0.5 font-mono text-[9px] font-bold text-[#FF9CA4] uppercase"
         >
           <Lock className="h-3 w-3 text-[#E63946]" />

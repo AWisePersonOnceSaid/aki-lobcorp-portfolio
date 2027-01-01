@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
 import { Volume2, VolumeX, X, Zap } from 'lucide-react'
 import { useFacility } from '../context/useFacility'
 import { LOBCORP_ASSETS } from '../data/portfolioData'
@@ -15,7 +14,7 @@ import { assetUrl } from '../utils/assetUrl'
  *   the downward black/yellow diagonal border (exact OG +6.8deg slope)
  * - Clean, borderless dark condensed menu items directly on the lower-left yellow
  *   wedge (`ENTER FACILITY`, `PLAIN PORTFOLIO`, `OPTIONS`)
- * - Bottom-right real cropped Story & Codex icons
+ * - Bottom-right real cropped Story icon (no public /admin links)
  */
 export function LoadingScreen() {
   const {
@@ -196,12 +195,10 @@ export function LoadingScreen() {
             </div>
           )}
 
-          {/* Compact Story & Codex Footer Row */}
+          {/* Compact Terminal Footer Row (no public /admin link) */}
           <div className="mx-auto mt-5 flex w-full max-w-sm items-center justify-between border-t border-[#171712]/25 pt-3 font-mono text-xs font-bold text-[#171712]/80 uppercase">
             <span>PORTRAIT TERMINAL</span>
-            <Link to="/admin" className="underline underline-offset-4 hover:text-[#C81B29]">
-              CODEX // ADMIN
-            </Link>
+            <span>L-CORP // DAY 01</span>
           </div>
         </div>
       </section>
@@ -411,7 +408,7 @@ export function LoadingScreen() {
         )}
 
         {/* ===================================================================
-            BOTTOM-RIGHT REAL CROPPED STORY & CODEX ICONS (MATCHING OG MENU)
+            BOTTOM-RIGHT REAL CROPPED STORY ICON (NO PUBLIC /ADMIN LINK)
            =================================================================== */}
         <div className="absolute right-4 bottom-3.5 z-30 flex items-end gap-4 sm:right-6 sm:bottom-4">
           <button
@@ -428,20 +425,6 @@ export function LoadingScreen() {
             />
             <span className="font-mono text-[10px] tracking-[0.06em] text-[#FAF8A0]">Story</span>
           </button>
-
-          <Link
-            to="/admin"
-            title="Manager Terminal (Admin Codex)"
-            className="group flex flex-col items-center gap-1 opacity-85 transition-opacity hover:opacity-100"
-          >
-            <img
-              src={assetUrl(LOBCORP_ASSETS.title.codex)}
-              alt="Codex"
-              draggable={false}
-              className="h-7 w-7 object-contain transition-transform group-hover:scale-105 sm:h-8 sm:w-8"
-            />
-            <span className="font-mono text-[10px] tracking-[0.06em] text-[#FAF8A0]">Codex</span>
-          </Link>
         </div>
       </div>
     </section>

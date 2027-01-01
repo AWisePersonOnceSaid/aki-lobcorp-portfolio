@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useFacility } from '../context/useFacility'
 import {
   ANGELA_MONITOR_BG,
@@ -16,38 +16,116 @@ interface AngelaDialogueOverlayProps {
 
 const CHAR_INTERVAL_MS = 24
 const FADE_OUT_MS = 500
+const MOBILE_MAX_CHARS_PER_PAGE = 80
 
 /**
- * Reusable Lobotomy Corporation Visual Novel dialogue overlay for Angela,
- * modeled directly after the Day 19 control room story scene:
- * - Official Angela monitor-wall control room backdrop + CRT scanlines
- * - Top-left angled crimson DAY badge & top-right angled L-Corp logo badge
- * - Standing Angela sprite centered/right above the translucent dialogue bar
- * - Full-width dark translucent bottom bar with angled light-blue/black corner
- *   stripes, clickable `SKIP>>`, angled `ANGELA` nameplate, and
- *   `LOBOTOMY CORPORATION / FACE THE FEAR, MAKE THE FUTURE` badge underneath
- * - Typewriter text animation with soft Web Audio text-blips and spinning L-Corp
- *   continue icon once each line finishes
- * - Smooth 500ms fade-out transition before unmounting
+ * Splits a single dialogue string cleanly into <= maxChars pages on vertical
+ * phone screens, preferring natural sentence breaks before falling back to
+ * word boundaries so every tap shows 2-3 crisp lines with zero overflow.
+ */
+function splitTextIntoMobilePages(text: string, maxChars: number): string[] {
+  const normalized = text.trim().replace(/\s+/g, ' ')
+  if (!normalized || normalized.length <= maxChars) {
+    return [normalized]
+  }
+
+  // First tokenize by sentence endings (keeping punctuation attached)
+  const sentences = normalized
+    .split(/(?<=[.!?…])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+
+  // Break any single long sentence along word boundaries
+  const segments: string[] = []
+  for (const sentence of sentences) {
+    if (sentence.length <= maxChars) {
+      segments.push(sentence)
+      continue
+    }
+    const words = sentence.split(/\s+/)
+    let current = ''
+    for (const word of words) {
+      if (!current) {
+        current = word
+      } else if (current.length + 1 + word.length <= maxChars) {
+        current = `${current} ${word}`
+      } else {
+        segments.push(current)
+        current = word
+      }
+    }
+    if (current) segments.push(current)
+  }
+
+  // Re-pack consecutive short segments together if they comfortably fit on one page
+  const pages: string[] = []
+  let buffer = ''
+  for (const seg of segments) {
+    if (!buffer) {
+      buffer = seg
+    } else if (buffer.length + 1 + seg.length <= maxChars) {
+      buffer = `${buffer} ${seg}`
+    } else {
+      pages.push(buffer)
+      buffer = seg
+    }
+  }
+  if (buffer) pages.push(buffer)
+
+  return pages.length > 0 ? pages : [normalized]
+}
+
+function paginateLinesForMobile(lines: DialogueLine[], maxChars: number): DialogueLine[] {
+  const result: DialogueLine[] = []
+  for (const line of lines) {
+    const pages = splitTextIntoMobilePages(line.text, maxChars)
+    pages.forEach((pageText, idx) => {
+      result.push({
+        ...line,
+        id: pages.length > 1 ? `${line.id}-p${idx + 1}` : line.id,
+        text: pageText,
+      })
+    })
+  }
+  return result
+}
+
+/**
+ * Reusable Lobotomy Corporation Visual Novel dialogue overlay for Angela:
+ * - Desktop / Tablet (>= 768px): Exact Day 19 control room visual novel bar
+ *   with angled left `ANGELA` + `LOBOTOMY CORPORATION` corner badge and stripes.
+ * - Vertical Phone (< 768px): Compact top-left `ANGELA` angled nameplate +
+ *   top-right `SKIP>>` button, full-width 15px dialogue text (`px-5 pt-4 pb-8`),
+ *   clean bottom-right `TAP TO CONTINUE`, and automatic sentence/word pagination
+ *   (~80 chars/page) so lines NEVER overflow or collide.
  */
 export function AngelaDialogueOverlay({
   lines,
   dayLabel = 'DAY 01',
   onComplete,
 }: AngelaDialogueOverlayProps) {
-  const { instantView, plainMode, playSfx } = useFacility()
+  const { viewport, instantView, plainMode, playSfx } = useFacility()
+  const isMobilePhone = viewport.width < 768
+
+  const effectiveLines = useMemo(
+    () => (isMobilePhone ? paginateLinesForMobile(lines, MOBILE_MAX_CHARS_PER_PAGE) : lines),
+    [isMobilePhone, lines],
+  )
+
   const [lineIndex, setLineIndex] = useState(0)
+  const safeLineIndex = Math.min(lineIndex, Math.max(0, effectiveLines.length - 1))
+  const currentLine = effectiveLines[safeLineIndex]
+  const fullText = currentLine?.text ?? ''
+
   const [charCount, setCharCount] = useState<number>(() =>
-    instantView ? (lines[0]?.text.length ?? 0) : 0,
+    instantView ? (effectiveLines[0]?.text.length ?? 0) : 0,
   )
   const [isClosing, setIsClosing] = useState(false)
   const isClosingRef = useRef(false)
   const closeTimerRef = useRef<number | null>(null)
   const blipCounterRef = useRef(0)
 
-  const currentLine = lines[lineIndex]
-  const fullText = currentLine?.text ?? ''
-  const displayedCount = instantView ? fullText.length : charCount
+  const displayedCount = instantView ? fullText.length : Math.min(charCount, fullText.length)
   const isTypingDone = displayedCount >= fullText.length
 
   useEffect(() => {
@@ -102,22 +180,22 @@ export function AngelaDialogueOverlay({
       return
     }
     playSfx('click')
-    if (lineIndex + 1 < lines.length) {
-      const nextIndex = lineIndex + 1
+    if (safeLineIndex + 1 < effectiveLines.length) {
+      const nextIndex = safeLineIndex + 1
       setLineIndex(nextIndex)
-      setCharCount(instantView ? lines[nextIndex].text.length : 0)
+      setCharCount(instantView ? effectiveLines[nextIndex].text.length : 0)
       blipCounterRef.current = 0
     } else {
       triggerSmoothClose()
     }
   }, [
     currentLine,
+    effectiveLines,
     fullText.length,
     instantView,
     isTypingDone,
-    lineIndex,
-    lines,
     playSfx,
+    safeLineIndex,
     triggerSmoothClose,
   ])
 
@@ -151,6 +229,7 @@ export function AngelaDialogueOverlay({
   if (!currentLine) return null
 
   const spriteSrc = ANGELA_SPRITES[currentLine.expression] ?? ANGELA_SPRITES.smile
+  const isLastPage = safeLineIndex + 1 >= effectiveLines.length
 
   return (
     <div
@@ -159,6 +238,8 @@ export function AngelaDialogueOverlay({
       aria-modal="true"
       aria-label="Angela Facility Briefing"
       data-closing={isClosing ? 'true' : 'false'}
+      data-dialogue-layout={isMobilePhone ? 'mobile-portrait' : 'desktop'}
+      data-dialogue-pages={effectiveLines.length}
       className={`fixed inset-0 z-50 flex flex-col justify-between overflow-hidden bg-[#070A0E] select-none transition-all duration-500 ease-out ${
         isClosing ? 'pointer-events-none scale-[1.015] opacity-0' : 'scale-100 opacity-100'
       }`}
@@ -205,134 +286,221 @@ export function AngelaDialogueOverlay({
         </div>
       </div>
 
-      {/* Angela Standing Character Sprite — anchored to viewport bottom BEHIND the translucent dialogue bar (exact Day 19 depth!) */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-end justify-center sm:justify-end sm:pr-[15%]">
+      {/* Angela Standing Character Sprite — anchored behind the translucent dialogue bar */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-end justify-center md:justify-end md:pr-[15%]">
         <img
           key={currentLine.expression}
           src={assetUrl(spriteSrc)}
           alt={`Angela (${currentLine.expression})`}
           draggable={false}
-          className="h-[82vh] max-h-[820px] w-auto translate-y-[4%] object-contain drop-shadow-[0_12px_34px_rgba(0,0,0,0.85)] transition-opacity duration-200 sm:h-[86vh]"
+          className="h-[78vh] max-h-[820px] w-auto translate-y-[4%] object-contain drop-shadow-[0_12px_34px_rgba(0,0,0,0.85)] transition-opacity duration-200 md:h-[86vh]"
         />
       </div>
 
-      {/* ================================================================
-          DAY 19 BOTTOM TRANSLUCENT DIALOGUE BAR (taller, ~30vh, in front of Angela)
-         ================================================================ */}
-      <div
-        id="angela-dialogue-bar"
-        onClick={handleAdvance}
-        className="absolute inset-x-0 bottom-0 z-30 w-full cursor-pointer"
-      >
-        {/* Clickable SKIP>> button perched just above the angled left nameplate */}
-        <div className="relative z-40 ml-3 mb-1.5 inline-block sm:ml-6">
-          <button
-            id="angela-skip-button"
-            type="button"
-            onClick={handleSkip}
-            className="cursor-pointer bg-black/50 px-2.5 py-0.5 font-display text-lg font-bold tracking-[0.08em] text-[#F5F7FA] uppercase transition-colors hover:bg-[#7BC4FA] hover:text-[#0A0A0A] sm:text-2xl"
-            style={{ transform: 'rotate(-11deg)' }}
-          >
-            SKIP&gt;&gt;
-          </button>
-        </div>
-
-        {/* Full-Width Tall Translucent Dark Dialogue Container (Angela subtly visible behind!) */}
-        <div className="relative h-[30vh] min-h-[240px] max-h-[300px] w-full overflow-hidden border-t border-white/15 bg-[#040609]/76 backdrop-blur-[2px]">
-          {/* LEFT CORNER: Angled Light-Blue & Black Accent Stripes + Speaker Nameplate + L-Corp Badge */}
-          <div className="pointer-events-none absolute -top-2 -left-3 z-20 flex flex-col items-start">
-            {/* Upper bright light-blue diagonal accent stripe */}
+      {isMobilePhone ? (
+        /* ================================================================
+           VERTICAL PHONE DIALOGUE BOX (< 768px)
+           - Compact top-left angled ANGELA nameplate & top-right SKIP>>
+           - 100% full-width 15px text with generous px-5 pt-4 pb-8 padding
+           - Auto-paginated (~80 chars/page) + clean bottom-right TAP TO CONTINUE
+           ================================================================ */
+        <div
+          id="angela-dialogue-bar"
+          onClick={handleAdvance}
+          className="absolute inset-x-0 bottom-0 z-30 w-full cursor-pointer"
+        >
+          {/* Top-left compact ANGELA angled nameplate + Top-right SKIP>> button */}
+          <div className="flex items-end justify-between px-3 pb-0">
             <div
-              className="h-2.5 w-64 bg-[#7BC4FA] shadow-[0_2px_10px_rgba(123,196,250,0.45)] sm:w-84"
-              style={{ transform: 'rotate(-13deg) translateY(8px)' }}
-            />
-
-            {/* Angled Speaker Nameplate (ANGELA) */}
-            <div
-              className="relative z-10 -mt-0.5 w-64 bg-[#05070A] py-1.5 pr-8 pl-11 sm:w-76 sm:pl-12"
-              style={{ transform: 'rotate(-13deg) translateY(6px)' }}
+              className="relative z-20 -mb-[2px] border-t-[3px] border-[#7BC4FA] bg-[#05070A] px-5 py-1.5 pr-8 shadow-[0_-4px_14px_rgba(0,0,0,0.75)]"
+              style={{
+                clipPath: 'polygon(0% 0%, 88% 0%, 100% 100%, 0% 100%)',
+              }}
             >
               <span
                 id="angela-speaker-name"
-                className="font-display text-xl font-bold tracking-[0.12em] text-[#FFFFFF] uppercase sm:text-2xl"
+                className="font-display text-lg leading-none font-bold tracking-[0.14em] text-[#FFFFFF] uppercase"
               >
                 {currentLine.speaker}
               </span>
             </div>
 
-            {/* Lower light-blue Lobotomy Corporation / Face the Fear, Make the Future Badge */}
-            <div
-              className="relative z-10 mt-1 w-64 bg-[#7BC4FA] py-2.5 pr-7 pl-9 text-[#06090D] shadow-[0_4px_18px_rgba(0,0,0,0.7)] sm:w-72 sm:pl-10"
+            <button
+              id="angela-skip-button"
+              type="button"
+              onClick={handleSkip}
+              className="relative z-30 mb-1.5 inline-flex min-h-[40px] cursor-pointer items-center border border-[#7BC4FA]/70 bg-[#05070A]/90 px-3.5 py-1.5 font-display text-base font-bold tracking-[0.1em] text-[#F5F7FA] uppercase shadow-[0_4px_12px_rgba(0,0,0,0.75)] transition-colors active:bg-[#7BC4FA] active:text-[#0A0A0A]"
               style={{
-                transform: 'rotate(-13deg) translateY(-1px)',
-                clipPath: 'polygon(0% 0%, 96% 0%, 92% 100%, 0% 100%)',
+                clipPath: 'polygon(8% 0%, 100% 0%, 92% 100%, 0% 100%)',
               }}
             >
-              <div className="font-display text-sm font-bold leading-none tracking-[0.06em] uppercase sm:text-base">
-                LOBOTOMY CORPORATION
-              </div>
-              <div className="mt-1 font-mono text-[8px] font-bold tracking-[0.05em] uppercase sm:text-[9px]">
-                FACE THE FEAR, MAKE THE FUTURE
-              </div>
+              SKIP&gt;&gt;
+            </button>
+          </div>
+
+          {/* Full-Width Dark Translucent Dialogue Box */}
+          <div className="relative flex min-h-[168px] w-full flex-col justify-between border-t-2 border-[#7BC4FA] bg-[#040609]/88 backdrop-blur-[3px]">
+            {/* Full-width Dialogue Text Area */}
+            <div className="w-full px-5 pt-4 pb-8">
+              <p
+                id="angela-dialogue-text"
+                aria-live="polite"
+                className="w-full font-sans text-[15px] leading-relaxed font-medium tracking-[0.01em] text-[#F5F7FA] drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)]"
+              >
+                <span>{fullText.slice(0, displayedCount)}</span>
+                {!isTypingDone && (
+                  <span className="ml-0.5 inline-block h-4 w-2 align-middle bg-[#7BC4FA] animate-cursor-blink" />
+                )}
+                {isTypingDone && (
+                  <img
+                    id="angela-continue-spinner"
+                    src={assetUrl(LOBCORP_ASSETS.logo)}
+                    alt="Continue"
+                    className="ml-2 inline-block h-5 w-5 align-middle animate-spin"
+                    style={{ animationDuration: '3.6s' }}
+                  />
+                )}
+              </p>
             </div>
 
-            {/* Secondary thin blue bottom accent bar */}
-            <div
-              className="mt-2 h-2.5 w-44 bg-[#7BC4FA]/85 sm:w-52"
-              style={{ transform: 'rotate(-13deg)' }}
-            />
-          </div>
-
-          {/* RIGHT CORNER: Matching Angled Light-Blue & Black Accent Stripes */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -right-10 -bottom-4 z-10 flex flex-col items-end gap-2.5"
-            style={{ transform: 'rotate(-16deg)' }}
-          >
-            <div className="h-3.5 w-48 bg-[#7BC4FA] sm:w-72" />
-            <div className="h-2.5 w-68 bg-[#070B10] border-t-4 border-[#7BC4FA] sm:w-96" />
-            <div className="h-2 w-56 bg-[#7BC4FA]/80 sm:w-80" />
-          </div>
-
-          {/* Dialogue Typewriter Text Area */}
-          <div className="relative z-20 mx-auto flex h-full max-w-6xl flex-col justify-between pt-8 pb-8 pr-8 pl-52 sm:pt-10 sm:pb-10 sm:pr-28 sm:pl-72">
-            <p
-              id="angela-dialogue-text"
-              aria-live="polite"
-              className="max-w-3xl font-sans text-base leading-relaxed font-medium tracking-[0.01em] text-[#F5F7FA] drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)] sm:text-xl sm:leading-relaxed"
-            >
-              <span>{fullText.slice(0, displayedCount)}</span>
-              {!isTypingDone && (
-                <span className="ml-0.5 inline-block h-5 w-2 align-middle bg-[#7BC4FA] animate-cursor-blink" />
-              )}
-              {isTypingDone && (
-                <img
-                  id="angela-continue-spinner"
-                  src={assetUrl(LOBCORP_ASSETS.logo)}
-                  alt="Continue"
-                  className="ml-3 inline-block h-6 w-6 align-middle animate-spin"
-                  style={{ animationDuration: '3.6s' }}
-                />
-              )}
-            </p>
-
-            {/* Bottom Progress & Click Hint */}
-            <div className="flex items-center justify-between font-mono text-[11px] tracking-[0.14em] text-[#9EB7CB] uppercase">
-              <span>
-                TRANSMISSION {String(lineIndex + 1).padStart(2, '0')} /{' '}
-                {String(lines.length).padStart(2, '0')}
+            {/* Clean Bottom Footer Bar (zero overlap with text or accent stripe) */}
+            <div className="flex items-center justify-between border-t border-[#7BC4FA]/20 bg-[#05080D]/80 px-5 py-2.5 font-mono text-[11px] font-bold tracking-[0.12em] uppercase">
+              <span className="text-[#9EB7CB]">
+                {String(safeLineIndex + 1).padStart(2, '0')} /{' '}
+                {String(effectiveLines.length).padStart(2, '0')}
               </span>
-              <span className="text-[#7BC4FA]">
+              <span id="angela-continue-hint" className="text-[#7BC4FA]">
                 {isTypingDone
-                  ? lineIndex + 1 < lines.length
-                    ? 'CLICK TO CONTINUE ▶'
-                    : 'CLICK TO ENTER FACILITY ▶'
-                  : 'CLICK TO COMPLETE LINE'}
+                  ? isLastPage
+                    ? 'TAP TO ENTER ▶'
+                    : 'TAP TO CONTINUE ▶'
+                  : 'TAP TO COMPLETE'}
               </span>
+            </div>
+
+            {/* Thin crisp light-blue bottom trim */}
+            <div aria-hidden="true" className="h-1 w-full bg-[#7BC4FA]/85" />
+          </div>
+        </div>
+      ) : (
+        /* ================================================================
+           DAY 19 BOTTOM TRANSLUCENT DIALOGUE BAR (Desktop / Tablet >= 768px)
+           ================================================================ */
+        <div
+          id="angela-dialogue-bar"
+          onClick={handleAdvance}
+          className="absolute inset-x-0 bottom-0 z-30 w-full cursor-pointer"
+        >
+          {/* Clickable SKIP>> button perched just above the angled left nameplate */}
+          <div className="relative z-40 ml-6 mb-1.5 inline-block">
+            <button
+              id="angela-skip-button"
+              type="button"
+              onClick={handleSkip}
+              className="cursor-pointer bg-black/50 px-2.5 py-0.5 font-display text-2xl font-bold tracking-[0.08em] text-[#F5F7FA] uppercase transition-colors hover:bg-[#7BC4FA] hover:text-[#0A0A0A]"
+              style={{ transform: 'rotate(-11deg)' }}
+            >
+              SKIP&gt;&gt;
+            </button>
+          </div>
+
+          {/* Full-Width Tall Translucent Dark Dialogue Container (Angela subtly visible behind!) */}
+          <div className="relative h-[30vh] min-h-[240px] max-h-[300px] w-full overflow-hidden border-t border-white/15 bg-[#040609]/76 backdrop-blur-[2px]">
+            {/* LEFT CORNER: Angled Light-Blue & Black Accent Stripes + Speaker Nameplate + L-Corp Badge */}
+            <div className="pointer-events-none absolute -top-2 -left-3 z-20 flex flex-col items-start">
+              {/* Upper bright light-blue diagonal accent stripe */}
+              <div
+                className="h-2.5 w-84 bg-[#7BC4FA] shadow-[0_2px_10px_rgba(123,196,250,0.45)]"
+                style={{ transform: 'rotate(-13deg) translateY(8px)' }}
+              />
+
+              {/* Angled Speaker Nameplate (ANGELA) */}
+              <div
+                className="relative z-10 -mt-0.5 w-76 bg-[#05070A] py-1.5 pr-8 pl-12"
+                style={{ transform: 'rotate(-13deg) translateY(6px)' }}
+              >
+                <span
+                  id="angela-speaker-name"
+                  className="font-display text-2xl font-bold tracking-[0.12em] text-[#FFFFFF] uppercase"
+                >
+                  {currentLine.speaker}
+                </span>
+              </div>
+
+              {/* Lower light-blue Lobotomy Corporation / Face the Fear, Make the Future Badge */}
+              <div
+                className="relative z-10 mt-1 w-72 bg-[#7BC4FA] py-2.5 pr-7 pl-10 text-[#06090D] shadow-[0_4px_18px_rgba(0,0,0,0.7)]"
+                style={{
+                  transform: 'rotate(-13deg) translateY(-1px)',
+                  clipPath: 'polygon(0% 0%, 96% 0%, 92% 100%, 0% 100%)',
+                }}
+              >
+                <div className="font-display text-base font-bold leading-none tracking-[0.06em] uppercase">
+                  LOBOTOMY CORPORATION
+                </div>
+                <div className="mt-1 font-mono text-[9px] font-bold tracking-[0.05em] uppercase">
+                  FACE THE FEAR, MAKE THE FUTURE
+                </div>
+              </div>
+
+              {/* Secondary thin blue bottom accent bar */}
+              <div
+                className="mt-2 h-2.5 w-52 bg-[#7BC4FA]/85"
+                style={{ transform: 'rotate(-13deg)' }}
+              />
+            </div>
+
+            {/* RIGHT CORNER: Matching Angled Light-Blue & Black Accent Stripes */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -right-10 -bottom-4 z-10 flex flex-col items-end gap-2.5"
+              style={{ transform: 'rotate(-16deg)' }}
+            >
+              <div className="h-3.5 w-72 bg-[#7BC4FA]" />
+              <div className="h-2.5 w-96 border-t-4 border-[#7BC4FA] bg-[#070B10]" />
+              <div className="h-2 w-80 bg-[#7BC4FA]/80" />
+            </div>
+
+            {/* Dialogue Typewriter Text Area */}
+            <div className="relative z-20 mx-auto flex h-full max-w-6xl flex-col justify-between pt-10 pr-28 pb-10 pl-72">
+              <p
+                id="angela-dialogue-text"
+                aria-live="polite"
+                className="max-w-3xl font-sans text-xl leading-relaxed font-medium tracking-[0.01em] text-[#F5F7FA] drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)]"
+              >
+                <span>{fullText.slice(0, displayedCount)}</span>
+                {!isTypingDone && (
+                  <span className="ml-0.5 inline-block h-5 w-2 align-middle bg-[#7BC4FA] animate-cursor-blink" />
+                )}
+                {isTypingDone && (
+                  <img
+                    id="angela-continue-spinner"
+                    src={assetUrl(LOBCORP_ASSETS.logo)}
+                    alt="Continue"
+                    className="ml-3 inline-block h-6 w-6 align-middle animate-spin"
+                    style={{ animationDuration: '3.6s' }}
+                  />
+                )}
+              </p>
+
+              {/* Bottom Progress & Click Hint */}
+              <div className="flex items-center justify-between font-mono text-[11px] tracking-[0.14em] text-[#9EB7CB] uppercase">
+                <span>
+                  TRANSMISSION {String(safeLineIndex + 1).padStart(2, '0')} /{' '}
+                  {String(effectiveLines.length).padStart(2, '0')}
+                </span>
+                <span id="angela-continue-hint" className="text-[#7BC4FA]">
+                  {isTypingDone
+                    ? isLastPage
+                      ? 'CLICK TO ENTER FACILITY ▶'
+                      : 'CLICK TO CONTINUE ▶'
+                    : 'CLICK TO COMPLETE LINE'}
+                </span>
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      )}
     </div>
   )
 }
