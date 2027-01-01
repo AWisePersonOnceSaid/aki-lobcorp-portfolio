@@ -942,13 +942,13 @@ export function AdminAnimatorTab({
                 setSelectedKeyframe(null)
                 onToast(
                   'success',
-                  `Reset "${selectedClipName.toUpperCase()}" to base built-in animation keyframes.`,
+                  `Reset "${selectedClipName.toUpperCase()}" to exact Front-Page Base keyframes.`,
                 )
               }}
               className="inline-flex cursor-pointer items-center gap-1 border border-[#F4A236]/65 bg-[#1B150B] px-2.5 py-1 text-[9px] font-bold text-[#F4A236] uppercase hover:bg-[#F4A236] hover:text-[#0A0A0A]"
             >
               <Sparkles className="h-3 w-3" />
-              Reset to Base Animation
+              Reset to Front-Page Base
             </button>
 
             <button
@@ -1026,11 +1026,27 @@ export function AdminAnimatorTab({
         )}
 
         <AnimatorStageViewport
+          clipName={selectedClipName}
           resolvedParts={resolvedParts}
           pose={studioMode === 'rig' ? rigBasePose : evaluated.pose}
           zOverrides={studioMode === 'rig' ? {} : evaluated.zOverrides}
           eye={studioMode === 'rig' ? 'open' : activeEye}
           mouth={studioMode === 'rig' ? 'closed' : activeMouth}
+          workPropsVisible={studioMode === 'animate' && selectedClipName === 'work'}
+          currentTimeSec={currentTimeMs / 1000}
+          bodyScaleX={
+            studioMode === 'animate' && selectedClipName === 'dance' && !isSavedInDb
+              ? 1 /
+                Math.sqrt(
+                  0.965 + Math.abs(Math.sin((currentTimeMs / 1000 / 0.78) * Math.PI * 2)) * 0.065,
+                )
+              : 1
+          }
+          bodyScaleY={
+            studioMode === 'animate' && selectedClipName === 'dance' && !isSavedInDb
+              ? 0.965 + Math.abs(Math.sin((currentTimeMs / 1000 / 0.78) * Math.PI * 2)) * 0.065
+              : 1
+          }
           selectedBoneId={selectedBoneId}
           tool={tool}
           mirrored={mirrored}

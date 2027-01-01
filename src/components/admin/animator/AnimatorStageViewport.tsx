@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Crosshair,
   FlipHorizontal2,
@@ -19,20 +19,32 @@ import {
   type LaverneMouthVariant,
   type LavernePartId,
   type LaverneRigPart,
+  type LaverneState,
   type Mat2D,
   type RigPoseMap,
   type SoftMeshSpec,
 } from '../../../data/laverneRig'
+import type { LaverneClipName } from '../../../lib/laverneAnimator'
 import { assetUrl } from '../../../utils/assetUrl'
+import { LaverneRigView } from '../../laverne/LaverneRigView'
+import {
+  DEFAULT_SOFT_MESH_DRIVE,
+  type SoftMeshPhysicsDrive,
+} from '../../laverne/lavernePoseEngine'
 
 export type AnimatorTool = 'rotate' | 'move' | 'pivot' | 'pan'
 
 interface AnimatorStageViewportProps {
+  clipName: LaverneClipName
   resolvedParts: LaverneRigPart[]
   pose: RigPoseMap
   zOverrides: Partial<Record<LavernePartId, number>>
   eye: LaverneEyeVariant
   mouth: LaverneMouthVariant
+  workPropsVisible: boolean
+  currentTimeSec: number
+  bodyScaleX?: number
+  bodyScaleY?: number
   selectedBoneId: LavernePartId
   tool: AnimatorTool
   mirrored: boolean
@@ -54,6 +66,24 @@ interface AnimatorStageViewportProps {
 
 const STAGE_SIZE = 420
 const DISPLAY_SCALE = STAGE_SIZE / LAVERNE_CANVAS_SIZE
+
+function clipNameToSoftMeshState(clipName: LaverneClipName): LaverneState {
+  switch (clipName) {
+    case 'walk':
+      return 'WALK'
+    case 'dance':
+      return 'DANCE'
+    case 'work':
+      return 'WORK'
+    case 'suppress':
+      return 'ATTACK'
+    case 'talk1':
+    case 'talk2':
+      return 'TALK'
+    default:
+      return 'IDLE'
+  }
+}
 
 function invertMat2D(m: Mat2D): Mat2D {
   const [a, b, c, d, e, f] = m
@@ -84,11 +114,16 @@ function partFilename(
 }
 
 export function AnimatorStageViewport({
+  clipName,
   resolvedParts,
   pose,
   zOverrides,
   eye,
   mouth,
+  workPropsVisible,
+  currentTimeSec,
+  bodyScaleX = 1,
+  bodyScaleY = 1,
   selectedBoneId,
   tool,
   mirrored,
@@ -111,6 +146,22 @@ export function AnimatorStageViewport({
   const [zoom, setZoom] = useState<number>(1.05)
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 })
   const [showBonesOverlay, setShowBonesOverlay] = useState<boolean>(true)
+
+  const softMeshDriveRef = useRef<SoftMeshPhysicsDrive>({
+    ...DEFAULT_SOFT_MESH_DRIVE,
+    facing: mirrored ? 'right' : 'left',
+    state: clipNameToSoftMeshState(clipName),
+  })
+
+  useEffect(() => {
+    softMeshDriveRef.current = {
+      ...DEFAULT_SOFT_MESH_DRIVE,
+      facing: mirrored ? 'right' : 'left',
+      state: clipNameToSoftMeshState(clipName),
+      recoilAmount:
+        clipName === 'suppress' ? Math.max(0, 1 - (currentTimeSec % 0.92) * 5.2) : 0,
+    }
+  }, [clipName, currentTimeSec, mirrored])
 
   const dragRef = useRef<{
     kind: 'pan' | 'rotate' | 'move' | 'pivot'
@@ -534,95 +585,29 @@ export function AnimatorStageViewport({
             </div>
           )}
 
-          {/* Live 20-Part Rigged Character */}
-          <div
-            className="pointer-events-none absolute inset-0"
-            style={{ transform: mirrored ? 'scaleX(-1)' : undefined }}
-          >
-            {sortedDrawParts.map((part) => {
-              const solved = fk[part.id]
-              const isSelected = part.id === selectedBoneId
-              const zIndex = zOverrides[part.id] ?? part.zIndex
-              return (
-                <img
-                  key={part.id}
-                  src={assetUrl(`/assets/laverne/${partFilename(part, eye, mouth)}`)}
-                  alt=""
-                  draggable={false}
-                  data-studio-bone={part.id}
-                  className="pointer-events-none absolute top-0 left-0 h-full w-full object-contain"
-                  style={{
-                    zIndex,
-                    transformOrigin: '0 0',
-                    transform: solved?.matrixCss,
-                    filter: isSelected
-                      ? 'drop-shadow(0 0 6px rgba(244, 243, 158, 0.9))'
-                      : undefined,
-                  }}
-                />
-              )
-            })}
+          {/* IDENTICAL SHARED LAVERNE RIG RENDERER (100% parity with live front page!) */}
+          <div className="pointer-events-none absolute inset-0">
+            <LaverneRigView
+              size={STAGE_SIZE}
+              parts={resolvedParts}
+              pose={pose}
+              zOverrides={zOverrides}
+              eye={eye}
+              mouth={mouth}
+              facingRight={mirrored}
+              bodyScaleX={bodyScaleX}
+              bodyScaleY={bodyScaleY}
+              workPropsVisible={workPropsVisible}
+              timeSec={currentTimeSec}
+              enableSoftMesh={true}
+              softMeshSpecs={softMeshSpecs}
+              softMeshDriveRef={softMeshDriveRef}
+              showMeshWireframe={showMeshOverlay}
+              selectedMeshId={selectedMeshId}
+              selectedBoneId={selectedBoneId}
+              fkOverride={fk}
+            />
           </div>
-
-          {/* Soft-Mesh Wireframe Grid Overlay (when Mesh toggle is ON) */}
-          {showMeshOverlay && softMeshSpecs && (
-            <svg
-              viewBox={`0 0 ${STAGE_SIZE} ${STAGE_SIZE}`}
-              className="pointer-events-none absolute inset-0 z-35 h-full w-full overflow-visible"
-            >
-              {(Object.values(softMeshSpecs) as SoftMeshSpec[]).map((spec) => {
-                const isFocus = spec.id === selectedMeshId
-                const partFk = fk[spec.id]
-                const m = partFk?.matrix ?? ([1, 0, 0, 1, 0, 0] as Mat2D)
-                const { x, y, w, h } = spec.bbox
-                const cols = Math.max(1, spec.cols)
-                const rows = Math.max(2, spec.rows)
-                const lines: string[] = []
-                const pinnedPts: [number, number][] = []
-                for (let r = 0; r <= rows; r++) {
-                  for (let c = 0; c <= cols; c++) {
-                    const rx = x + (w * c) / cols
-                    const ry = y + (h * r) / rows
-                    const [wx, wy] = applyMat2D(m, rx, ry)
-                    const [ox, oy] = toOverlayXY(wx * DISPLAY_SCALE, wy * DISPLAY_SCALE)
-                    if (r < spec.pinnedRows) {
-                      pinnedPts.push([ox, oy])
-                    }
-                    if (c < cols) {
-                      const [wx2, wy2] = applyMat2D(m, x + (w * (c + 1)) / cols, ry)
-                      const [ox2, oy2] = toOverlayXY(wx2 * DISPLAY_SCALE, wy2 * DISPLAY_SCALE)
-                      lines.push(`M ${ox.toFixed(1)} ${oy.toFixed(1)} L ${ox2.toFixed(1)} ${oy2.toFixed(1)}`)
-                    }
-                    if (r < rows) {
-                      const [wx3, wy3] = applyMat2D(m, rx, y + (h * (r + 1)) / rows)
-                      const [ox3, oy3] = toOverlayXY(wx3 * DISPLAY_SCALE, wy3 * DISPLAY_SCALE)
-                      lines.push(`M ${ox.toFixed(1)} ${oy.toFixed(1)} L ${ox3.toFixed(1)} ${oy3.toFixed(1)}`)
-                    }
-                  }
-                }
-                return (
-                  <g key={`mesh-grid-${spec.id}`} opacity={isFocus ? 0.95 : 0.35}>
-                    <path
-                      d={lines.join(' ')}
-                      fill="none"
-                      stroke={isFocus ? '#38D9FF' : '#93C5FD'}
-                      strokeWidth={isFocus ? 1.3 : 0.8}
-                    />
-                    {pinnedPts.map(([px, py], i) => (
-                      <rect
-                        key={i}
-                        x={px - 2.2}
-                        y={py - 2.2}
-                        width={4.4}
-                        height={4.4}
-                        fill="#E63946"
-                      />
-                    ))}
-                  </g>
-                )
-              })}
-            </svg>
-          )}
 
           {/* Interactive Bone Tree Overlay & Direct Gizmo Handles */}
           {showBonesOverlay && (

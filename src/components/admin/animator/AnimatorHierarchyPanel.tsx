@@ -398,19 +398,22 @@ export function AnimatorHierarchyPanel({
             </label>
           </div>
 
-          {/* Scale X / Scale Y */}
+          {/* Scale X / Scale Y (Scale X supports negative values e.g. -1 for horizontal crossbow) */}
           <div className="grid grid-cols-2 gap-1.5">
             <label className="block">
               <span className="text-[9px] text-[#8E8D63] uppercase">Scale X</span>
               <input
                 type="number"
                 step="0.02"
-                min="0.2"
+                min="-2.5"
                 max="2.5"
                 value={Number(activeValues.scaleX.toFixed(2))}
-                onChange={(e) =>
-                  onChangeTransformField(selectedBoneId, 'scaleX', Number(e.target.value) || 1)
-                }
+                onChange={(e) => {
+                  const val = Number(e.target.value)
+                  if (Number.isFinite(val) && val !== 0) {
+                    onChangeTransformField(selectedBoneId, 'scaleX', val)
+                  }
+                }}
                 className="mt-0.5 w-full border border-[#3A3A2D] bg-[#0B0B09] px-1.5 py-0.5 text-[11px] text-[#F4F39E]"
               />
             </label>
@@ -419,12 +422,15 @@ export function AnimatorHierarchyPanel({
               <input
                 type="number"
                 step="0.02"
-                min="0.2"
+                min="-2.5"
                 max="2.5"
                 value={Number(activeValues.scaleY.toFixed(2))}
-                onChange={(e) =>
-                  onChangeTransformField(selectedBoneId, 'scaleY', Number(e.target.value) || 1)
-                }
+                onChange={(e) => {
+                  const val = Number(e.target.value)
+                  if (Number.isFinite(val) && val !== 0) {
+                    onChangeTransformField(selectedBoneId, 'scaleY', val)
+                  }
+                }}
                 className="mt-0.5 w-full border border-[#3A3A2D] bg-[#0B0B09] px-1.5 py-0.5 text-[11px] text-[#F4F39E]"
               />
             </label>

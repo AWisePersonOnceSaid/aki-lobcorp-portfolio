@@ -1,11 +1,63 @@
-import type {
-  BonePoseOffset,
-  LavernePartId,
-  LaverneState,
-  LaverneTalkVariant,
-  RigPoseMap,
-  WeaponCombatPhase,
+import {
+  DEFAULT_LAVERNE_RIG,
+  type BonePoseOffset,
+  type LaverneEyeVariant,
+  type LaverneMouthVariant,
+  type LavernePartId,
+  type LaverneRigPart,
+  type LaverneState,
+  type LaverneTalkVariant,
+  type RigPoseMap,
+  type WeaponCombatPhase,
 } from '../../data/laverneRig'
+
+export type FrontPageClipName =
+  | 'idle'
+  | 'walk'
+  | 'dance'
+  | 'talk1'
+  | 'talk2'
+  | 'work'
+  | 'suppress'
+
+export type CrossbowMode = 'back' | 'aiming_horizontal'
+
+export interface FrontPagePoseFrame {
+  parts: LaverneRigPart[]
+  pose: RigPoseMap
+  zOverrides: Partial<Record<LavernePartId, number>>
+  eye: LaverneEyeVariant
+  mouth: LaverneMouthVariant
+  workPropsVisible: boolean
+  crossbowMode: CrossbowMode
+  bodyScaleX: number
+  bodyScaleY: number
+  timeSec: number
+}
+
+export interface SoftMeshPhysicsDrive {
+  vxSmooth: number
+  rawVy: number
+  pendulumDeg: number
+  flipImpulse: number
+  windGustX: number
+  dropFactor: number
+  recoilAmount: number
+  facing: 'left' | 'right'
+  state: LaverneState
+}
+
+export const DEFAULT_SOFT_MESH_DRIVE: SoftMeshPhysicsDrive = {
+  vxSmooth: 0,
+  rawVy: 0,
+  pendulumDeg: 0,
+  flipImpulse: 0,
+  windGustX: 0,
+  dropFactor: 0,
+  recoilAmount: 0,
+  facing: 'right',
+  state: 'IDLE',
+}
 
 export interface PoseInput {
   state: LaverneState
@@ -387,5 +439,146 @@ export function computeLavernePose(input: PoseInput): RigPoseMap {
     lower_arm_l: { rot: Math.sin(t * 2.2 - 0.5) * 2.2 },
     upper_arm_r: { rot: -2.2 - breath * 2.5 - dropFactor * 26 },
     lower_arm_r: { rot: -Math.sin(t * 2.2 - 0.5) * 2.2 },
+  }
+}
+
+/** Canonical front-page loop durations in milliseconds (matching each state's exact harmonic period) */
+export const FRONT_PAGE_CLIP_DURATIONS_MS: Record<FrontPageClipName, number> = {
+  idle: 2860, // ~2*pi / 2.2s breath cycle
+  walk: 850, // exact 2*pi / 7.4s walk cycle
+  dance: 780, // exact DANCE_CYCLE_SEC = 0.78s (~154 BPM)
+  talk1: 2400, // thinking pose ponder & tap
+  talk2: 1750, // subtle talking hand gesture
+  work: 1200, // clipboard & pen scribble cycle
+  suppress: 920, // exact front-page 0.92s crossbow shot & recoil cycle
+}
+
+/**
+ * Shared procedural front-page animation evaluator for ALL 7 clip states.
+ * Outputs every bone's exact `tx, ty, rot, scaleX, scaleY` (folding `flipX`
+ * directly into `scaleX` so `01_weapon.png` points horizontally forward in
+ * `suppress`), exact `zOverrides`, exact `eye` & `mouth` sprites, exact
+ * `workPropsVisible` & `crossbowMode`, and dance root bounce scales.
+ *
+ * Used BOTH by the live front page AND by `/admin` -> `7. ANIMATOR` to sample
+ * 100% authentic base keyframes!
+ */
+export function evaluateFrontPagePose(
+  clipName: FrontPageClipName,
+  timeMs: number,
+  baseParts: LaverneRigPart[] = DEFAULT_LAVERNE_RIG,
+): FrontPagePoseFrame {
+  const durationMs = FRONT_PAGE_CLIP_DURATIONS_MS[clipName]
+  const wrappedMs = ((timeMs % durationMs) + durationMs) % durationMs
+  const timeSec = wrappedMs / 1000
+
+  const state: LaverneState =
+    clipName === 'idle'
+      ? 'IDLE'
+      : clipName === 'walk'
+        ? 'WALK'
+        : clipName === 'dance'
+          ? 'DANCE'
+          : clipName === 'work'
+            ? 'WORK'
+            : clipName === 'suppress'
+              ? 'ATTACK'
+              : 'TALK'
+
+  // In `suppress`, match the front page's exact 0.92s shot cadence & 5.2/s recoil decay
+  const recoilAmount =
+    clipName === 'suppress' ? Math.max(0, 1 - (timeSec % 0.92) * 5.2) : 0
+
+  const rawPose = computeLavernePose({
+    state,
+    timeSec,
+    pendulumDeg: 0,
+    pendulumVel: 0,
+    weaponPhase: clipName === 'suppress' ? 'aiming' : 'holstered',
+    weaponDrawT: clipName === 'suppress' ? 1 : 0,
+    recoilAmount,
+    dropFactor: 0,
+    talkVariant: clipName === 'talk2' ? 2 : 1,
+  })
+
+  // Fold `flipX` cleanly into `scaleX` and propagate any per-pose pivot overrides onto `parts`
+  const pose: RigPoseMap = {}
+  const parts: LaverneRigPart[] = baseParts.map((part) => {
+    const off = rawPose[part.id]
+    if (!off) return { ...part }
+
+    const signedScaleX = (off.flipX ? -1 : 1) * (off.scaleX ?? 1)
+    pose[part.id] = {
+      tx: off.tx ?? 0,
+      ty: off.ty ?? 0,
+      rot: off.rot ?? 0,
+      scaleX: signedScaleX,
+      scaleY: off.scaleY ?? 1,
+      pivotX: off.pivotX,
+      pivotY: off.pivotY,
+    }
+
+    return {
+      ...part,
+      pivotX: off.pivotX ?? part.pivotX,
+      pivotY: off.pivotY ?? part.pivotY,
+    }
+  })
+
+  // Exact z-index overrides matching front-page LaverneStage
+  const zOverrides: Partial<Record<LavernePartId, number>> = {}
+  if (clipName === 'talk1') {
+    zOverrides.upper_arm_l = 21
+    zOverrides.hand_l = 21
+    zOverrides.lower_arm_l = 21
+  } else if (clipName === 'work') {
+    zOverrides.upper_arm_l = 14
+    zOverrides.hand_l = 14
+    zOverrides.lower_arm_l = 14
+  } else if (clipName === 'dance') {
+    zOverrides.upper_arm_r = 22
+    zOverrides.hand_r = 22
+    zOverrides.lower_arm_r = 22
+  } else if (clipName === 'suppress') {
+    zOverrides.weapon = 25
+  }
+
+  // Exact eye & mouth sprites matching front-page LaverneStage
+  let eye: LaverneEyeVariant = 'open'
+  let mouth: LaverneMouthVariant = 'closed'
+
+  if (clipName === 'dance') {
+    eye = 'closed'
+    mouth = 'closed'
+  } else if (clipName === 'suppress') {
+    eye = 'battle'
+    mouth = 'battle'
+  } else if (clipName === 'talk1' || clipName === 'talk2') {
+    eye = clipName === 'talk1' ? 'battle' : 'open'
+    const progress = wrappedMs / durationMs
+    mouth =
+      progress < 0.25 ? 'a' : progress < 0.5 ? 'e' : progress < 0.75 ? 'ou' : 'closed'
+  }
+
+  // Exact dance body squash-and-stretch matching front-page LaverneStage
+  let bodyScaleY = 1
+  let bodyScaleX = 1
+  if (clipName === 'dance') {
+    const danceOmega = (timeSec / DANCE_CYCLE_SEC) * Math.PI * 2
+    bodyScaleY = 0.965 + Math.abs(Math.sin(danceOmega)) * 0.065
+    bodyScaleX = 1 / Math.sqrt(bodyScaleY)
+  }
+
+  return {
+    parts,
+    pose,
+    zOverrides,
+    eye,
+    mouth,
+    workPropsVisible: clipName === 'work',
+    crossbowMode: clipName === 'suppress' ? 'aiming_horizontal' : 'back',
+    bodyScaleX,
+    bodyScaleY,
+    timeSec,
   }
 }

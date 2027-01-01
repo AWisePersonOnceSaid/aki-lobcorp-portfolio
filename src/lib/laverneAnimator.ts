@@ -1,4 +1,9 @@
-import { computeLavernePose } from '../components/laverne/lavernePoseEngine'
+import {
+  FRONT_PAGE_CLIP_DURATIONS_MS,
+  evaluateFrontPagePose,
+  type CrossbowMode,
+  type FrontPagePoseFrame,
+} from '../components/laverne/lavernePoseEngine'
 import {
   DEFAULT_LAVERNE_RIG,
   type BonePoseOffset,
@@ -9,6 +14,8 @@ import {
   type RigPoseMap,
 } from '../data/laverneRig'
 import { isSupabaseConfigured, supabase } from './supabaseClient'
+
+export { evaluateFrontPagePose, type CrossbowMode, type FrontPagePoseFrame }
 
 export type LaverneClipName =
   | 'idle'
@@ -26,13 +33,13 @@ export const LAVERNE_CLIP_META: {
   defaultLoop: boolean
   description: string
 }[] = [
-  { name: 'idle', label: 'IDLE', defaultDurationMs: 2800, defaultLoop: true, description: 'Standing breathing loop' },
-  { name: 'walk', label: 'WALK', defaultDurationMs: 850, defaultLoop: true, description: 'Patrol walk cycle' },
-  { name: 'dance', label: 'DANCE', defaultDurationMs: 780, defaultLoop: true, description: 'BongBong dance loop' },
-  { name: 'talk1', label: 'TALK 1', defaultDurationMs: 2400, defaultLoop: true, description: 'Thinking pose talk' },
-  { name: 'talk2', label: 'TALK 2', defaultDurationMs: 1800, defaultLoop: true, description: 'Hand-gesture talk' },
-  { name: 'work', label: 'WORK', defaultDurationMs: 1200, defaultLoop: true, description: 'Clipboard scribble loop' },
-  { name: 'suppress', label: 'SUPPRESS', defaultDurationMs: 1200, defaultLoop: true, description: 'Crossbow suppression stance' },
+  { name: 'idle', label: 'IDLE', defaultDurationMs: FRONT_PAGE_CLIP_DURATIONS_MS.idle, defaultLoop: true, description: 'Standing breathing loop' },
+  { name: 'walk', label: 'WALK', defaultDurationMs: FRONT_PAGE_CLIP_DURATIONS_MS.walk, defaultLoop: true, description: 'Patrol walk cycle' },
+  { name: 'dance', label: 'DANCE', defaultDurationMs: FRONT_PAGE_CLIP_DURATIONS_MS.dance, defaultLoop: true, description: 'BongBong dance loop' },
+  { name: 'talk1', label: 'TALK 1', defaultDurationMs: FRONT_PAGE_CLIP_DURATIONS_MS.talk1, defaultLoop: true, description: 'Thinking pose (battle eyes)' },
+  { name: 'talk2', label: 'TALK 2', defaultDurationMs: FRONT_PAGE_CLIP_DURATIONS_MS.talk2, defaultLoop: true, description: 'Hand-gesture talk' },
+  { name: 'work', label: 'WORK', defaultDurationMs: FRONT_PAGE_CLIP_DURATIONS_MS.work, defaultLoop: true, description: 'Clipboard & pen scribble' },
+  { name: 'suppress', label: 'SUPPRESS', defaultDurationMs: FRONT_PAGE_CLIP_DURATIONS_MS.suppress, defaultLoop: true, description: 'Horizontal aimed crossbow' },
 ]
 
 export type BezierCurve = [number, number, number, number] | 'step'
@@ -392,166 +399,109 @@ function round2(n: number | undefined, fallback = 1): number {
 }
 
 /**
- * Samples Laverne's existing built-in procedural animation (`computeLavernePose`)
- * into clean, editable base keyframes for ANY of the 7 clips (`idle`, `walk`,
- * `dance`, `talk1`, `talk2`, `work`, `suppress`) so Aki can tweak existing
- * motions directly instead of starting from a blank static pose.
+ * Samples the EXACT live front-page animation evaluator (`evaluateFrontPagePose`)
+ * into smooth, directly editable keyframes for ANY of the 7 clips (`idle`, `walk`,
+ * `dance`, `talk1`, `talk2`, `work`, `suppress`).
+ *
+ * Uses zero separate dummy/placeholder keyframes: every bone's `tx, ty, rot,
+ * scaleX` (including horizontal crossbow `scaleX: -1` in `suppress`), `scaleY`,
+ * pivot overrides (`rig_overrides`), `zIndex`, and `eye`/`mouth` sprite swaps
+ * come 1-to-1 from `evaluateFrontPagePose`!
  */
 export function createBaseAnimationClip(clipName: LaverneClipName): LaverneAnimationClip {
-  const ease: BezierCurve = [0.42, 0, 0.58, 1]
-
-  if (clipName === 'dance') {
-    const kf = (
-      timeMs: number,
-      vals: Partial<Omit<BoneKeyframe, 'id' | 'timeMs'>>,
-    ): BoneKeyframe => ({
-      id: makeKeyframeId(),
-      timeMs,
-      tx: vals.tx ?? 0,
-      ty: vals.ty ?? 0,
-      rot: vals.rot ?? 0,
-      scaleX: vals.scaleX ?? 1,
-      scaleY: vals.scaleY ?? 1,
-      zIndex: vals.zIndex,
-      curve: vals.curve ?? ease,
-    })
-    return {
-      clip_name: 'dance',
-      duration_ms: 780,
-      loop: true,
-      rig_overrides: {
-        torso: { pivotX: 259, pivotY: 254 },
-        lower_arm_r: { pivotX: 303, pivotY: 332 },
-        lower_leg_l: { pivotX: 231, pivotY: 437 },
-        lower_leg_r: { pivotX: 286, pivotY: 435 },
-      },
-      tracks: {
-        bones: {
-          torso: [
-            kf(0, { tx: -8, ty: -4, rot: 12 }),
-            kf(195, { tx: 0, ty: -18, rot: 0 }),
-            kf(390, { tx: 8, ty: -4, rot: -12 }),
-            kf(585, { tx: 0, ty: -18, rot: 0 }),
-          ],
-          head: [
-            kf(0, { rot: -25, scaleX: 1.03, scaleY: 0.96 }),
-            kf(390, { rot: 25, scaleX: 0.96, scaleY: 1.04 }),
-          ],
-          back_hair: [kf(0, { rot: -6 }), kf(390, { rot: 6 })],
-          upper_arm_r: [
-            kf(0, { tx: 8, ty: -8, rot: -110, zIndex: 22 }),
-            kf(390, { tx: 0, ty: 0, rot: -30, zIndex: 22 }),
-          ],
-          lower_arm_r: [
-            kf(0, { tx: -6, ty: -14, rot: -104, zIndex: 23 }),
-            kf(390, { tx: 0, ty: 0, rot: 2, zIndex: 23 }),
-          ],
-          hand_r: [
-            kf(0, { rot: -14, zIndex: 22 }),
-            kf(390, { rot: 0, zIndex: 22 }),
-          ],
-          upper_arm_l: [
-            kf(0, { tx: -4, ty: 0, rot: 22 }),
-            kf(390, { tx: -14, ty: 2, rot: 38 }),
-          ],
-          lower_arm_l: [kf(0, { rot: 6 }), kf(390, { rot: 72 })],
-          hand_l: [kf(0, { rot: 4 }), kf(390, { rot: 12 })],
-          upper_leg_l: [kf(0, { rot: -12 }), kf(390, { rot: 46 })],
-          lower_leg_l: [kf(0, { rot: 0 }), kf(390, { rot: -34 })],
-          upper_leg_r: [kf(0, { rot: -4 }), kf(390, { rot: -24 })],
-          lower_leg_r: [kf(0, { rot: -54 }), kf(390, { rot: 36 })],
-        },
-        sprites: [{ id: makeKeyframeId(), timeMs: 0, eye: 'closed', mouth: 'closed' }],
-      },
-    }
-  }
-
-  // Sample real built-in procedural animation (`computeLavernePose`) for the remaining 6 clips!
   const meta = LAVERNE_CLIP_META.find((m) => m.name === clipName) ?? LAVERNE_CLIP_META[0]
   const durationMs = meta.defaultDurationMs
-  const sampleCount = clipName === 'walk' ? 6 : 4
-  const bones: Partial<Record<LavernePartId, BoneKeyframe[]>> = {}
-  const rigOverrides: RigOverridesMap = {}
+  // Dense periodic sampling with linear segments preserves smooth sine/scribble
+  // velocity with ZERO flat plateaus or stutter at intermediate keyframes.
+  const sampleCount = clipName === 'work' ? 16 : 12
+  const linearCurve: BezierCurve = [0.33, 0.33, 0.67, 0.67]
 
+  const defaultById = new Map<LavernePartId, LaverneRigPart>()
+  for (const part of DEFAULT_LAVERNE_RIG) {
+    defaultById.set(part.id, part)
+  }
+
+  // First sample all frames from the single front-page evaluator
+  const frames: { timeMs: number; frame: FrontPagePoseFrame }[] = []
   for (let i = 0; i < sampleCount; i++) {
     const timeMs = Math.round((durationMs / sampleCount) * i)
-    const timeSec = timeMs / 1000
-    const poseMap = computeLavernePose({
-      state:
-        clipName === 'idle'
-          ? 'IDLE'
-          : clipName === 'walk'
-            ? 'WALK'
-            : clipName === 'work'
-              ? 'WORK'
-              : clipName === 'suppress'
-                ? 'ATTACK'
-                : 'TALK',
-      timeSec,
-      pendulumDeg: 0,
-      pendulumVel: 0,
-      weaponPhase: clipName === 'suppress' ? 'aiming' : 'holstered',
-      weaponDrawT: clipName === 'suppress' ? 1 : 0,
-      recoilAmount: clipName === 'suppress' && i === 1 ? 0.85 : 0,
-      dropFactor: 0,
-      talkVariant: clipName === 'talk2' ? 2 : 1,
+    frames.push({
+      timeMs,
+      frame: evaluateFrontPagePose(clipName, timeMs, DEFAULT_LAVERNE_RIG),
     })
+  }
 
-    for (const [partKey, off] of Object.entries(poseMap) as [LavernePartId, BonePoseOffset][]) {
-      if (!off) continue
-      const hasMotion =
-        Math.abs(off.tx ?? 0) > 0.05 ||
-        Math.abs(off.ty ?? 0) > 0.05 ||
-        Math.abs(off.rot ?? 0) > 0.05 ||
-        Math.abs((off.scaleX ?? 1) - 1) > 0.005 ||
-        Math.abs((off.scaleY ?? 1) - 1) > 0.005
-
-      // Always include zIndex overrides for special states (Talk 1 thinking arm, Work arm, Suppress crossbow)
-      let zIndex: number | undefined
-      if (clipName === 'talk1' && (partKey === 'upper_arm_l' || partKey === 'lower_arm_l' || partKey === 'hand_l')) {
-        zIndex = 21
-      } else if (clipName === 'work' && (partKey === 'upper_arm_l' || partKey === 'lower_arm_l' || partKey === 'hand_l')) {
-        zIndex = 14
-      } else if (clipName === 'suppress' && partKey === 'weapon') {
-        zIndex = 25
+  // Extract any state-specific pivot overrides (e.g. dance torso/arm/leg pivots) into rig_overrides
+  const rigOverrides: RigOverridesMap = {}
+  const firstFrame = frames[0]?.frame
+  if (firstFrame) {
+    for (const part of firstFrame.parts) {
+      const def = defaultById.get(part.id)
+      if (!def) continue
+      const ov: BoneRigOverride = {}
+      if (part.pivotX !== def.pivotX) ov.pivotX = part.pivotX
+      if (part.pivotY !== def.pivotY) ov.pivotY = part.pivotY
+      if (Object.keys(ov).length > 0) {
+        rigOverrides[part.id] = ov
       }
-
-      if (!hasMotion && zIndex === undefined && !bones[partKey]) continue
-
-      const arr = bones[partKey] ?? []
-      arr.push({
-        id: makeKeyframeId(),
-        timeMs,
-        tx: round1(off.tx, 0),
-        ty: round1(off.ty, 0),
-        rot: round1(off.rot, 0),
-        scaleX: round2(off.scaleX, 1),
-        scaleY: round2(off.scaleY, 1),
-        zIndex,
-        curve: ease,
-      })
-      bones[partKey] = arr
     }
   }
 
-  // Sprite swap base keyframes matching each built-in state
-  let sprites: SpriteKeyframe[] = [{ id: makeKeyframeId(), timeMs: 0, eye: 'open', mouth: 'closed' }]
-  if (clipName === 'talk1') {
-    sprites = [
-      { id: makeKeyframeId(), timeMs: 0, eye: 'battle', mouth: 'a' },
-      { id: makeKeyframeId(), timeMs: Math.round(durationMs * 0.25), eye: 'battle', mouth: 'e' },
-      { id: makeKeyframeId(), timeMs: Math.round(durationMs * 0.5), eye: 'battle', mouth: 'ou' },
-      { id: makeKeyframeId(), timeMs: Math.round(durationMs * 0.75), eye: 'battle', mouth: 'closed' },
-    ]
-  } else if (clipName === 'talk2') {
-    sprites = [
-      { id: makeKeyframeId(), timeMs: 0, eye: 'open', mouth: 'a' },
-      { id: makeKeyframeId(), timeMs: Math.round(durationMs * 0.3), eye: 'open', mouth: 'e' },
-      { id: makeKeyframeId(), timeMs: Math.round(durationMs * 0.6), eye: 'open', mouth: 'ou' },
-      { id: makeKeyframeId(), timeMs: Math.round(durationMs * 0.85), eye: 'open', mouth: 'closed' },
-    ]
-  } else if (clipName === 'suppress') {
-    sprites = [{ id: makeKeyframeId(), timeMs: 0, eye: 'battle', mouth: 'battle' }]
+  // Build per-bone keyframe tracks only for bones that animate, change scale/flip, or override zIndex
+  const bones: Partial<Record<LavernePartId, BoneKeyframe[]>> = {}
+  for (const part of DEFAULT_LAVERNE_RIG) {
+    const partId = part.id
+    let hasNonDefault = false
+    for (const { frame } of frames) {
+      const off = frame.pose[partId]
+      const zOv = frame.zOverrides[partId]
+      if (
+        zOv !== undefined ||
+        (off &&
+          (Math.abs(off.tx ?? 0) > 0.05 ||
+            Math.abs(off.ty ?? 0) > 0.05 ||
+            Math.abs(off.rot ?? 0) > 0.05 ||
+            Math.abs((off.scaleX ?? 1) - 1) > 0.005 ||
+            Math.abs((off.scaleY ?? 1) - 1) > 0.005))
+      ) {
+        hasNonDefault = true
+        break
+      }
+    }
+    if (!hasNonDefault) continue
+
+    bones[partId] = frames.map(({ timeMs, frame }) => {
+      const off = frame.pose[partId]
+      const zOv = frame.zOverrides[partId]
+      return {
+        id: makeKeyframeId(),
+        timeMs,
+        tx: round1(off?.tx, 0),
+        ty: round1(off?.ty, 0),
+        rot: round1(off?.rot, 0),
+        scaleX: round2(off?.scaleX, 1),
+        scaleY: round2(off?.scaleY, 1),
+        zIndex: zOv,
+        curve: linearCurve,
+      }
+    })
+  }
+
+  // Sample eye & mouth sprite transitions directly from `evaluateFrontPagePose`
+  const sprites: SpriteKeyframe[] = []
+  let lastEye: LaverneEyeVariant | undefined
+  let lastMouth: LaverneMouthVariant | undefined
+  for (const { timeMs, frame } of frames) {
+    if (frame.eye !== lastEye || frame.mouth !== lastMouth) {
+      sprites.push({
+        id: makeKeyframeId(),
+        timeMs,
+        eye: frame.eye,
+        mouth: frame.mouth,
+      })
+      lastEye = frame.eye
+      lastMouth = frame.mouth
+    }
   }
 
   return {

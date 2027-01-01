@@ -3,54 +3,32 @@ import { useFacility } from '../../context/useFacility'
 import {
   DAWN_ORDEALS,
   DEFAULT_LAVERNE_RIG,
-  LAVERNE_CANVAS_SIZE,
-  LAVERNE_EYE_FILES,
-  LAVERNE_MOUTH_FILES,
-  SOFT_MESH_SPECS,
   charToMouthVariant,
-  localBoneMatrixCss,
-  solveForwardKinematics,
   type DawnOrdealType,
   type LaverneEyeVariant,
   type LaverneMouthVariant,
   type LavernePartId,
   type LaverneState,
   type LaverneTalkVariant,
-  type SoftMeshSpec,
   type WeaponCombatPhase,
 } from '../../data/laverneRig'
-import { LAVERNE_LAYERS, LOBCORP_ASSETS } from '../../data/portfolioData'
 import {
   evaluateAnimationClip,
   hasCustomClipContent,
   type LaverneClipName,
 } from '../../lib/laverneAnimator'
 import { assetUrl } from '../../utils/assetUrl'
-import { computeLavernePose } from './lavernePoseEngine'
+import { LaverneRigView } from './LaverneRigView'
 import {
-  createVerletMesh,
-  renderVerletMeshToCanvas,
-  stepVerletMesh,
-  type VerletMeshState,
-} from './verletMesh'
+  DEFAULT_SOFT_MESH_DRIVE,
+  computeLavernePose,
+  type SoftMeshPhysicsDrive,
+} from './lavernePoseEngine'
 
 const DOLL_SIZE = 196
-const DISPLAY_SCALE = DOLL_SIZE / LAVERNE_CANVAS_SIZE
 const FLOOR_OFFSET_Y = -10 // aligns feet (y=508/540) flush with bottom edge
 const GRAVITY_PX_S2 = 2250
 const DRAG_THRESHOLD_PX = 6
-
-const SOFT_MESH_IDS: SoftMeshSpec['id'][] = ['back_hair', 'front_hair', 'cloak_l', 'cloak_r']
-const SOFT_MESH_SET = new Set<LavernePartId>(SOFT_MESH_IDS)
-const TORSO_NESTED_IDS = new Set<LavernePartId>(['torso', 'cloak_l', 'cloak_r'])
-const ARM_NESTED_IDS = new Set<LavernePartId>([
-  'upper_arm_l',
-  'lower_arm_l',
-  'hand_l',
-  'upper_arm_r',
-  'lower_arm_r',
-  'hand_r',
-])
 
 type OrdealAiPhase =
   | 'dropping'
@@ -237,15 +215,8 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
     bolts: [],
   }))
 
-  // Soft-mesh HTML5 Canvas refs, preloaded textures, and live Verlet simulation states
-  const softCanvasRefs = useRef<Partial<Record<SoftMeshSpec['id'], HTMLCanvasElement | null>>>({})
-  const softImageRefs = useRef<Partial<Record<SoftMeshSpec['id'], HTMLImageElement>>>({})
-  const softMeshesRef = useRef<Record<SoftMeshSpec['id'], VerletMeshState>>({
-    back_hair: createVerletMesh(SOFT_MESH_SPECS.back_hair),
-    front_hair: createVerletMesh(SOFT_MESH_SPECS.front_hair),
-    cloak_l: createVerletMesh(SOFT_MESH_SPECS.cloak_l),
-    cloak_r: createVerletMesh(SOFT_MESH_SPECS.cloak_r),
-  })
+  // Shared physics drive ref forwarded at 60fps into shared LaverneRigView Verlet meshes
+  const softMeshDriveRef = useRef<SoftMeshPhysicsDrive>({ ...DEFAULT_SOFT_MESH_DRIVE })
 
   const simRef = useRef({
     x: typeof window !== 'undefined' ? clamp(window.innerWidth * 0.16, 80, 260) : 160,
@@ -314,24 +285,6 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
   useEffect(() => {
     suppressOrdealRef.current = suppressOrdeal
   }, [suppressOrdeal])
-
-  // Preload all 26 Laverne PNGs (binding the 4 soft-mesh textures directly)
-  useEffect(() => {
-    const imgs: HTMLImageElement[] = []
-    for (const filename of LAVERNE_LAYERS) {
-      const img = new Image()
-      img.src = assetUrl(`/assets/laverne/${filename}`)
-      imgs.push(img)
-
-      if (filename === '02_back_hair.png') softImageRefs.current.back_hair = img
-      else if (filename === '20_front_hair.png') softImageRefs.current.front_hair = img
-      else if (filename === '11_cloak_l.png') softImageRefs.current.cloak_l = img
-      else if (filename === '12_cloak_r.png') softImageRefs.current.cloak_r = img
-    }
-    return () => {
-      imgs.length = 0
-    }
-  }, [])
 
   const speakLine = useCallback((tag: string, text: string, holdSec = 4.6) => {
     const sim = simRef.current
@@ -964,7 +917,7 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
 
       sim.x = clamp(sim.x, minX, maxX)
 
-      // 8. Step Spine 2D Verlet Soft-Mesh Physics (Torso-locked top 25% cloak <= ±12px + lush hair sway!)
+      // 8. Forward live physics inertia into shared LaverneRigView Verlet soft-mesh driver
       const rawVx = (sim.x - sim.prevX) / dt
       const rawVy = (sim.y - sim.prevY) / dt
       sim.prevX = sim.x
@@ -974,74 +927,16 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
       const dropFactor =
         !sim.isDragging && sim.y > 4 && sim.vy < -35 ? clamp(-sim.vy / 620, 0, 1) : 0
 
-      const facingSign = sim.facing === 'right' ? -1 : 1
-      const walkTrail = sim.state === 'WALK' ? 18 : 0
-      const recoilWhip = sim.recoilAmount * 20
-      // Crisp 128 BPM Nugget Dance rhythmic bounce impulse for hair & cloak
-      const danceBeat = Math.sin((timeSec / 0.46875) * Math.PI)
-      const danceBounceX = sim.state === 'DANCE' ? danceBeat * 14 : 0
-      const inertiaX =
-        clamp(-sim.vxSmooth * 0.22 * facingSign, -48, 48) +
-        walkTrail +
-        recoilWhip +
-        danceBounceX +
-        sim.pendulumDeg * 0.95 +
-        sim.windGustX * facingSign
-      const inertiaY = clamp(rawVy * 0.08, -24, 24)
-      const impulseX = sim.flipImpulse * facingSign
-      const turbulence =
-        sim.state === 'DRAG'
-          ? 1.7
-          : sim.state === 'DANCE'
-            ? 1.6
-            : sim.state === 'WALK'
-              ? 1.2
-              : Math.abs(sim.windGustX) > 6
-                ? 1.8
-                : 0.6
-
-      for (const partId of SOFT_MESH_IDS) {
-        const mesh = softMeshesRef.current[partId]
-        const isCloakL = partId === 'cloak_l'
-        const isCloakR = partId === 'cloak_r'
-        const isFrontHair = partId === 'front_hair'
-        // Cloak L & R sway opposite each other on idle & flare opposite on dropping (clamped <= ±9px!)
-        const breezeSign = isCloakL ? -1 : 1
-        let outwardFlareX = 0
-        if (isCloakL) {
-          outwardFlareX = -(dropFactor * 20 + (sim.state === 'IDLE' ? 4 : sim.state === 'DANCE' ? 7 : 0))
-        } else if (isCloakR) {
-          outwardFlareX = dropFactor * 20 + (sim.state === 'IDLE' ? 4 : sim.state === 'DANCE' ? 7 : 0)
-        }
-        const dropLiftY = isFrontHair
-          ? -dropFactor * 3
-          : isCloakL || isCloakR
-            ? -dropFactor * 14
-            : -dropFactor * 42
-
-        stepVerletMesh(mesh, dt, {
-          inertiaX: isFrontHair
-            ? clamp(inertiaX, -6, 6)
-            : isCloakL || isCloakR
-              ? clamp(inertiaX, -20, 20)
-              : inertiaX,
-          inertiaY: isFrontHair ? clamp(inertiaY, -3, 3) : inertiaY,
-          impulseX: isFrontHair
-            ? clamp(impulseX, -2, 2)
-            : isCloakL || isCloakR
-              ? clamp(impulseX, -8, 8)
-              : impulseX,
-          timeSec,
-          turbulence: isFrontHair ? Math.min(0.6, turbulence) : turbulence,
-          breezeSign,
-          outwardFlareX,
-          dropLiftY,
-        })
-        const canvas = softCanvasRefs.current[partId]
-        const img = softImageRefs.current[partId]
-        if (canvas && img) {
-          renderVerletMeshToCanvas(canvas, mesh, img, false, false)
-        }
+      softMeshDriveRef.current = {
+        vxSmooth: sim.vxSmooth,
+        rawVy,
+        pendulumDeg: sim.pendulumDeg,
+        flipImpulse: sim.flipImpulse,
+        windGustX: sim.windGustX,
+        dropFactor,
+        recoilAmount: sim.recoilAmount,
+        facing: sim.facing,
+        state: sim.state,
       }
 
       // 9. Commit React visual snapshot smoothly (~55-60fps)
@@ -1230,7 +1125,7 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
       ? evaluateAnimationClip(savedCustomClip, snap.stateElapsedMs, rigParts)
       : null
 
-  // Compute current pose & hierarchical 2D FK world transforms (custom Supabase clip OR procedural fallback)
+  // Compute current pose & exact zOverrides (custom Supabase clip OR live procedural fallback)
   const pose = customFrame
     ? customFrame.pose
     : computeLavernePose({
@@ -1246,14 +1141,7 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
       })
 
   const effectiveRigParts = customFrame ? customFrame.parts : rigParts
-  const fk = solveForwardKinematics(
-    effectiveRigParts,
-    pose,
-    DISPLAY_SCALE,
-    customFrame ? undefined : 'torso',
-  )
   const weaponInFront = snap.weaponDrawT >= 0.45
-  const canvasPixelSize = Math.round(DOLL_SIZE * 2)
 
   // Fierce battle mouth (`16_mouth_battle.png`) automatically activates when drawing/aiming crossbow
   const isBattleFace = snap.state === 'ATTACK' || snap.weaponPhase !== 'holstered'
@@ -1262,34 +1150,35 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
     customFrame?.mouth ??
     (isBattleFace && (mouth === 'closed' || snap.recoilAmount > 0.15) ? 'battle' : mouth)
 
-  // Extract Torso+Cloak and Arm L/R parts for strictly nested DOM bone containers (procedural mode)
-  const torsoPart = rigParts.find((p) => p.id === 'torso')!
-  const cloakLPart = rigParts.find((p) => p.id === 'cloak_l')!
-  const cloakRPart = rigParts.find((p) => p.id === 'cloak_r')!
-  const upperArmLPart = rigParts.find((p) => p.id === 'upper_arm_l')!
-  const lowerArmLPart = rigParts.find((p) => p.id === 'lower_arm_l')!
-  const handLPart = rigParts.find((p) => p.id === 'hand_l')!
-  const upperArmRPart = rigParts.find((p) => p.id === 'upper_arm_r')!
-  const lowerArmRPart = rigParts.find((p) => p.id === 'lower_arm_r')!
-  const handRPart = rigParts.find((p) => p.id === 'hand_r')!
-  const otherParts = rigParts.filter(
-    (p) => !TORSO_NESTED_IDS.has(p.id) && !ARM_NESTED_IDS.has(p.id),
-  )
-
-  // During procedural BongBong DANCE:
-  // - ARMBAND ARM (`17_upper_arm_r` -> `19_lower_arm_r` -> `18_hand_r`, Viewer's LEFT under scaleX(-1))
-  //   renders strictly ABOVE `13_head.png` (z13) and `20_front_hair.png` (z20) at zIndex 22
-  //   so her cheek-fist overlaps the left side of her face cleanly!
-  // - NO-BAND ARM (`03_upper_arm_l`) stays behind torso/head during DANCE (zIndex 3) and
-  //   only lifts to zIndex 21 during Talk 1 (Thinking Pose).
+  // Procedural z-index overrides matching evaluateFrontPagePose 1-to-1
   const leftArmZIndex =
     snap.state === 'TALK' && snap.talkVariant === 1
       ? 21
       : snap.state === 'WORK'
         ? 14
-        : upperArmLPart.zIndex
+        : 3
+  const rightArmZIndex = snap.state === 'DANCE' ? 22 : 17
 
-  const rightArmZIndex = snap.state === 'DANCE' ? 22 : upperArmRPart.zIndex
+  const proceduralZOverrides: Partial<Record<LavernePartId, number>> = {}
+  if (snap.state === 'TALK' && snap.talkVariant === 1) {
+    proceduralZOverrides.upper_arm_l = 21
+    proceduralZOverrides.hand_l = 21
+    proceduralZOverrides.lower_arm_l = 21
+  } else if (snap.state === 'WORK') {
+    proceduralZOverrides.upper_arm_l = 14
+    proceduralZOverrides.hand_l = 14
+    proceduralZOverrides.lower_arm_l = 14
+  }
+  if (snap.state === 'DANCE') {
+    proceduralZOverrides.upper_arm_r = 22
+    proceduralZOverrides.hand_r = 22
+    proceduralZOverrides.lower_arm_r = 22
+  }
+  if (weaponInFront) {
+    proceduralZOverrides.weapon = 25
+  }
+
+  const effectiveZOverrides = customFrame ? customFrame.zOverrides : proceduralZOverrides
 
   // Subtle rhythmic body squash-and-stretch (scaleY 0.965 -> 1.03) synced to 0.78s (~154 BPM) procedural dance
   const danceOmega = (snap.timeSec / 0.78) * Math.PI * 2
@@ -1564,340 +1453,22 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
           }}
         />
 
-        {/* Rigged 20-Slot (26-File) Character Container */}
-        <div
-          className="relative h-full w-full origin-bottom"
-          style={{
-            transform: `scaleX(${(effectiveFacing === 'right' ? -1 : 1) * snap.scaleX * danceBodyScaleX}) scaleY(${snap.scaleY * danceBodyScaleY})`,
-          }}
-        >
-          {customFrame ? (
-            /* ==============================================================
-               LIVE CUSTOM SUPABASE KEYFRAMED CLIP RENDERER
-               Supports arbitrary parent overrides, pivots, bezier curves,
-               keyframeable z-index swaps, and eye/mouth sprite swaps!
-               ============================================================== */
-            <>
-              {effectiveRigParts.map((part) => {
-                const world = fk[part.id]
-                const effectiveZ = customFrame.zOverrides[part.id] ?? part.zIndex
-                let filename = part.filename
-                if (part.id === 'eyes') {
-                  filename = LAVERNE_EYE_FILES[effectiveEye]
-                } else if (part.id === 'mouth') {
-                  filename = LAVERNE_MOUTH_FILES[effectiveMouth]
-                }
-                return (
-                  <img
-                    key={`custom-${part.id}`}
-                    src={assetUrl(`/assets/laverne/${filename}`)}
-                    alt=""
-                    draggable={false}
-                    data-rig-part={part.id}
-                    className="pointer-events-none absolute top-0 left-0 h-full w-full object-contain will-change-transform"
-                    style={{
-                      zIndex: effectiveZ,
-                      transformOrigin: '0 0',
-                      transform: world.matrixCss,
-                    }}
-                  />
-                )
-              })}
-            </>
-          ) : (
-            <>
-              {/* ==============================================================
-                  STRICTLY NESTED DOM ARM L HIERARCHY:
-                  Torso -> Upper Arm L -> Lower Arm L -> Hand L (+ Work Note)
-                  Lifts above Head (zIndex 21) during Talk 1 Thinking Pose; stays behind torso in DANCE.
-                 ============================================================== */}
-          <div
-            data-arm-group="left"
-            className="pointer-events-none absolute top-0 left-0 h-full w-full will-change-transform"
-            style={{
-              zIndex: leftArmZIndex,
-              transformOrigin: '0 0',
-              transform: fk.torso.matrixCss,
-            }}
-          >
-            <div
-              data-bone-node="upper_arm_l"
-              className="pointer-events-none absolute top-0 left-0 h-full w-full"
-              style={{
-                transformOrigin: '0 0',
-                transform: localBoneMatrixCss(upperArmLPart, pose.upper_arm_l, DISPLAY_SCALE),
-              }}
-            >
-              <img
-                src={assetUrl(`/assets/laverne/${upperArmLPart.filename}`)}
-                alt=""
-                draggable={false}
-                data-rig-part="upper_arm_l"
-                className="pointer-events-none absolute top-0 left-0 h-full w-full object-contain"
-                style={{ zIndex: 1 }}
-              />
-              <div
-                data-bone-node="lower_arm_l"
-                className="pointer-events-none absolute top-0 left-0 h-full w-full"
-                style={{
-                  zIndex: 2,
-                  transformOrigin: '0 0',
-                  transform: localBoneMatrixCss(lowerArmLPart, pose.lower_arm_l, DISPLAY_SCALE),
-                }}
-              >
-                {/* Hand L nested strictly inside Lower Arm L */}
-                <div
-                  data-bone-node="hand_l"
-                  className="pointer-events-none absolute top-0 left-0 h-full w-full"
-                  style={{
-                    zIndex: 1,
-                    transformOrigin: '0 0',
-                    transform: localBoneMatrixCss(handLPart, pose.hand_l, DISPLAY_SCALE),
-                  }}
-                >
-                  <img
-                    src={assetUrl(`/assets/laverne/${handLPart.filename}`)}
-                    alt=""
-                    draggable={false}
-                    data-rig-part="hand_l"
-                    className="pointer-events-none absolute top-0 left-0 h-full w-full object-contain"
-                    style={{ zIndex: 2 }}
-                  />
-                </div>
-                {/* Sleeve cuff (05_lower_arm_l) overlaps wrist cleanly */}
-                <img
-                  src={assetUrl(`/assets/laverne/${lowerArmLPart.filename}`)}
-                  alt=""
-                  draggable={false}
-                  data-rig-part="lower_arm_l"
-                  className="pointer-events-none absolute top-0 left-0 h-full w-full object-contain"
-                  style={{ zIndex: 3 }}
-                />
-                {/* File Note / Clipboard rendered ABOVE Arm L (zIndex: 5 > upper/lower/hand L), synced with Hand L bone */}
-                {snap.state === 'WORK' && (
-                  <div
-                    data-work-prop-bone="hand_l"
-                    className="pointer-events-none absolute top-0 left-0 h-full w-full"
-                    style={{
-                      zIndex: 5,
-                      transformOrigin: '0 0',
-                      transform: localBoneMatrixCss(handLPart, pose.hand_l, DISPLAY_SCALE),
-                    }}
-                  >
-                    <img
-                      id="laverne-work-note-prop"
-                      src={assetUrl(LOBCORP_ASSETS.ui.workNote)}
-                      alt="Employee Work Clipboard"
-                      draggable={false}
-                      className="pointer-events-none absolute object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.8)]"
-                      style={{
-                        left: '38px',
-                        top: '96px',
-                        width: '56px',
-                        height: '48px',
-                        transform: 'rotate(-16deg)',
-                      }}
-                    />
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* ==============================================================
-              TORSO LOCAL TRANSFORM GROUP:
-              Strictly nests 10_torso.png + 11_cloak_l.png + 12_cloak_r.png
-              inside Torso's exact local bone matrix (ZERO cloak detachment!)
-             ============================================================== */}
-          <div
-            data-torso-group="true"
-            className="pointer-events-none absolute top-0 left-0 h-full w-full will-change-transform"
-            style={{
-              zIndex: torsoPart.zIndex,
-              transformOrigin: '0 0',
-              transform: fk.torso.matrixCss,
-            }}
-          >
-            <img
-              src={assetUrl(`/assets/laverne/${torsoPart.filename}`)}
-              alt=""
-              draggable={false}
-              data-rig-part="torso"
-              className="pointer-events-none absolute top-0 left-0 h-full w-full object-contain"
-              style={{ zIndex: 1 }}
-            />
-            {([cloakLPart, cloakRPart] as const).map((cloakPart, idx) => {
-              const softId = cloakPart.id as SoftMeshSpec['id']
-              return (
-                <canvas
-                  key={cloakPart.id}
-                  ref={(el) => {
-                    softCanvasRefs.current[softId] = el
-                  }}
-                  width={canvasPixelSize}
-                  height={canvasPixelSize}
-                  data-rig-part={cloakPart.id}
-                  data-soft-mesh="true"
-                  data-torso-child="true"
-                  className="pointer-events-none absolute top-0 left-0 h-full w-full"
-                  style={{
-                    zIndex: 2 + idx,
-                    transform:
-                      cloakPart.x !== 0 || cloakPart.y !== 0
-                        ? `translate(${(cloakPart.x * DISPLAY_SCALE).toFixed(2)}px, ${(cloakPart.y * DISPLAY_SCALE).toFixed(2)}px)`
-                        : undefined,
-                  }}
-                />
-              )
-            })}
-          </div>
-
-          {/* ==============================================================
-              STRICTLY NESTED DOM ARM R HIERARCHY:
-              Torso -> Upper Arm R -> Lower Arm R -> Hand R (+ Work Pen behind Hand R)
-              Renders ABOVE 20_front_hair.png (zIndex 22) during BongBong Dance Pose B!
-             ============================================================== */}
-          <div
-            data-arm-group="right"
-            className="pointer-events-none absolute top-0 left-0 h-full w-full will-change-transform"
-            style={{
-              zIndex: rightArmZIndex,
-              transformOrigin: '0 0',
-              transform: fk.torso.matrixCss,
-            }}
-          >
-            <div
-              data-bone-node="upper_arm_r"
-              className="pointer-events-none absolute top-0 left-0 h-full w-full"
-              style={{
-                transformOrigin: '0 0',
-                transform: localBoneMatrixCss(upperArmRPart, pose.upper_arm_r, DISPLAY_SCALE),
-              }}
-            >
-              <img
-                src={assetUrl(`/assets/laverne/${upperArmRPart.filename}`)}
-                alt=""
-                draggable={false}
-                data-rig-part="upper_arm_r"
-                className="pointer-events-none absolute top-0 left-0 h-full w-full object-contain"
-                style={{ zIndex: 1 }}
-              />
-              <div
-                data-bone-node="lower_arm_r"
-                className="pointer-events-none absolute top-0 left-0 h-full w-full"
-                style={{
-                  zIndex: 2,
-                  transformOrigin: '0 0',
-                  transform: localBoneMatrixCss(lowerArmRPart, pose.lower_arm_r, DISPLAY_SCALE),
-                }}
-              >
-                {/* Hand R nested strictly inside Lower Arm R (with Work Pen behind Hand R) */}
-                <div
-                  data-bone-node="hand_r"
-                  data-work-prop-bone={snap.state === 'WORK' ? 'hand_r' : undefined}
-                  className="pointer-events-none absolute top-0 left-0 h-full w-full"
-                  style={{
-                    zIndex: 1,
-                    transformOrigin: '0 0',
-                    transform: localBoneMatrixCss(handRPart, pose.hand_r, DISPLAY_SCALE),
-                  }}
-                >
-                  {snap.state === 'WORK' && (
-                    <img
-                      id="laverne-work-pen-prop"
-                      src={assetUrl(LOBCORP_ASSETS.ui.workPen)}
-                      alt="Employee Work Pen"
-                      draggable={false}
-                      className="pointer-events-none absolute object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.7)]"
-                      style={{
-                        zIndex: 1,
-                        left: '96px',
-                        top: '126px',
-                        width: '28px',
-                        height: '22px',
-                        transform: `translate(${Math.sin(snap.timeSec * 15.5) * 3}px, ${Math.cos(snap.timeSec * 15.5) * 2}px) rotate(${-6 + Math.sin(snap.timeSec * 15.5) * 10}deg)`,
-                      }}
-                    />
-                  )}
-                  <img
-                    src={assetUrl(`/assets/laverne/${handRPart.filename}`)}
-                    alt=""
-                    draggable={false}
-                    data-rig-part="hand_r"
-                    className="pointer-events-none absolute top-0 left-0 h-full w-full object-contain"
-                    style={{ zIndex: 2 }}
-                  />
-                </div>
-                {/* Sleeve cuff (19_lower_arm_r) overlaps wrist cleanly */}
-                <img
-                  src={assetUrl(`/assets/laverne/${lowerArmRPart.filename}`)}
-                  alt=""
-                  draggable={false}
-                  data-rig-part="lower_arm_r"
-                  className="pointer-events-none absolute top-0 left-0 h-full w-full object-contain"
-                  style={{ zIndex: 3 }}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Remaining 11 rig layers (weapon, legs, head/face, back_hair, front_hair) */}
-          {otherParts.map((part) => {
-            const world = fk[part.id]
-
-            let effectiveZ = part.zIndex
-            if (part.id === 'weapon' && weaponInFront) {
-              effectiveZ = Math.max(25, part.zIndex)
-            }
-
-            if (SOFT_MESH_SET.has(part.id)) {
-              const softId = part.id as SoftMeshSpec['id']
-              return (
-                <canvas
-                  key={part.id}
-                  ref={(el) => {
-                    softCanvasRefs.current[softId] = el
-                  }}
-                  width={canvasPixelSize}
-                  height={canvasPixelSize}
-                  data-rig-part={part.id}
-                  data-soft-mesh="true"
-                  className="pointer-events-none absolute top-0 left-0 h-full w-full will-change-transform"
-                  style={{
-                    zIndex: effectiveZ,
-                    transformOrigin: '0 0',
-                    transform: world.matrixCss,
-                  }}
-                />
-              )
-            }
-
-            let filename = part.filename
-            if (part.id === 'eyes') {
-              filename = LAVERNE_EYE_FILES[snap.eye]
-            } else if (part.id === 'mouth') {
-              filename = LAVERNE_MOUTH_FILES[effectiveMouth]
-            }
-
-            return (
-              <img
-                key={part.id}
-                src={assetUrl(`/assets/laverne/${filename}`)}
-                alt=""
-                draggable={false}
-                data-rig-part={part.id}
-                className="pointer-events-none absolute top-0 left-0 h-full w-full object-contain will-change-transform"
-                style={{
-                  zIndex: effectiveZ,
-                  transformOrigin: '0 0',
-                  transform: world.matrixCss,
-                }}
-              />
-            )
-          })}
-            </>
-          )}
-        </div>
+        {/* Shared 26-File Rigged Character Renderer (identical to /admin -> 7. ANIMATOR) */}
+        <LaverneRigView
+          size={DOLL_SIZE}
+          parts={effectiveRigParts}
+          pose={pose}
+          zOverrides={effectiveZOverrides}
+          eye={effectiveEye}
+          mouth={effectiveMouth}
+          facingRight={effectiveFacing === 'right'}
+          bodyScaleX={snap.scaleX * danceBodyScaleX}
+          bodyScaleY={snap.scaleY * danceBodyScaleY}
+          workPropsVisible={snap.state === 'WORK'}
+          timeSec={snap.timeSec}
+          enableSoftMesh={true}
+          softMeshDriveRef={softMeshDriveRef}
+        />
       </div>
     </div>
   )
