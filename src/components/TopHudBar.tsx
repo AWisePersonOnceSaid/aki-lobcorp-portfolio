@@ -1,10 +1,8 @@
 import {
-  AlertOctagon,
   Eye,
   EyeOff,
   Leaf,
   MessageSquareText,
-  ShieldCheck,
   Volume2,
   VolumeX,
   Zap,
@@ -14,8 +12,9 @@ import { LobCorpEmblem } from './LobCorpEmblem'
 
 /**
  * Global top industrial HUD bar pinned across the Facility Hub.
- * Hosts ANGELA BRIEFING, TRIGGER/SUPPRESS ORDEAL, Sprite Visibility Toggle,
- * Plain Mode indicator, Sound Mute, and Instant View.
+ * Hosts ANGELA BRIEFING, Sprite Visibility Toggle, Plain Mode indicator,
+ * Sound Mute, and Instant View. (Dawn Ordeals are strictly manual-only
+ * inside Chesed's Welfare Team floor.)
  */
 export function TopHudBar() {
   const {
@@ -33,7 +32,6 @@ export function TopHudBar() {
     portfolioData,
     activeOrdeal,
     activeDialogue,
-    triggerOrdeal,
     openAngelaBriefing,
   } = useFacility()
 
@@ -55,11 +53,11 @@ export function TopHudBar() {
     >
       <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-2 px-3 sm:px-6">
         {/* Left: Compact Facility Identifier */}
-        <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
-          <LobCorpEmblem size={30} className="shrink-0" />
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+          <LobCorpEmblem size={28} className="shrink-0" />
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <span className="font-display text-sm font-bold tracking-[0.12em] text-[#F4F39E] uppercase truncate">
+              <span className="truncate font-display text-sm font-bold tracking-[0.1em] text-[#F4F39E] uppercase sm:text-base">
                 AKI SATO // L-CORP
               </span>
               <span
@@ -81,8 +79,8 @@ export function TopHudBar() {
           </div>
         </div>
 
-        {/* Right: Global Controls */}
-        <nav aria-label="Facility HUD Controls" className="flex items-center gap-1.5 sm:gap-2">
+        {/* Right: Global Controls (44px touch targets on mobile) */}
+        <nav aria-label="Facility HUD Controls" className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           {/* PLAIN MODE quick exit pill when active */}
           {phase === 'hub' && plainMode && (
             <button
@@ -90,7 +88,7 @@ export function TopHudBar() {
               type="button"
               onClick={togglePlainMode}
               title="Plain Portfolio Mode is ON — click to restore full interactive Lobotomy Corp mode"
-              className="clip-chamfer-sm inline-flex cursor-pointer items-center gap-1.5 border border-[#35C97B] bg-[#35C97B]/18 px-2.5 py-1.5 font-mono text-[11px] font-bold tracking-[0.08em] text-[#35C97B] uppercase transition-colors hover:bg-[#35C97B] hover:text-[#0A0A0A] sm:px-3"
+              className="clip-chamfer-sm inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 border border-[#35C97B] bg-[#35C97B]/18 px-2.5 py-1.5 font-mono text-[11px] font-bold tracking-[0.08em] text-[#35C97B] uppercase transition-colors hover:bg-[#35C97B] hover:text-[#0A0A0A] sm:min-h-0 sm:px-3"
             >
               <Leaf className="h-3.5 w-3.5 shrink-0" />
               <span className="hidden xl:inline">PLAIN MODE: ON</span>
@@ -105,51 +103,15 @@ export function TopHudBar() {
               type="button"
               onClick={openAngelaBriefing}
               title="Open Angela's Visual Novel facility briefing"
-              className={`clip-chamfer-sm inline-flex cursor-pointer items-center gap-1.5 border px-2.5 py-1.5 font-mono text-[11px] font-bold tracking-[0.08em] uppercase transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7BC4FA] sm:px-3 ${
+              className={`clip-chamfer-sm inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 border px-2.5 py-1.5 font-mono text-[11px] font-bold tracking-[0.08em] uppercase transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7BC4FA] sm:min-h-0 sm:px-3 ${
                 activeDialogue
                   ? 'border-[#7BC4FA] bg-[#7BC4FA] text-[#0A0A0A]'
                   : 'border-[#7BC4FA]/75 bg-[#7BC4FA]/12 text-[#7BC4FA] hover:bg-[#7BC4FA] hover:text-[#0A0A0A]'
               }`}
             >
-              <MessageSquareText className="h-3.5 w-3.5 shrink-0" />
+              <MessageSquareText className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" />
               <span className="hidden xl:inline">ANGELA BRIEFING</span>
-              <span className="xl:hidden">ANGELA</span>
-            </button>
-          )}
-
-          {/* TRIGGER ORDEAL / ORDEAL LOCKED button (hidden in Plain Mode) */}
-          {phase === 'hub' && !plainMode && (
-            <button
-              id="hud-trigger-ordeal"
-              type="button"
-              disabled={Boolean(activeOrdeal)}
-              onClick={() => triggerOrdeal('manual')}
-              title={
-                activeOrdeal
-                  ? `${activeOrdeal.title} is in progress — wait for Agent Laverne to suppress it`
-                  : 'Trigger a random Dawn Ordeal (Crimson, Amber, Green, or Violet)'
-              }
-              className={`clip-chamfer-sm inline-flex items-center gap-1.5 border px-2.5 py-1.5 font-mono text-[11px] font-bold tracking-[0.1em] uppercase transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E63946] sm:px-3 ${
-                activeOrdeal
-                  ? 'cursor-not-allowed border-[#F4A236]/55 bg-[#2A150B]/80 text-[#F4A236]/85 opacity-80'
-                  : 'cursor-pointer border-[#E63946]/75 bg-[#E63946]/12 text-[#E63946] hover:bg-[#E63946] hover:text-[#0A0A0A]'
-              }`}
-            >
-              {activeOrdeal ? (
-                <>
-                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-                  <span className="hidden xl:inline">
-                    {activeOrdeal.status === 'suppressed' ? 'SUPPRESSED' : 'ORDEAL ACTIVE'}
-                  </span>
-                  <span className="xl:hidden">ACTIVE</span>
-                </>
-              ) : (
-                <>
-                  <AlertOctagon className="h-3.5 w-3.5 shrink-0" />
-                  <span className="hidden xl:inline">TRIGGER ORDEAL</span>
-                  <span className="xl:hidden">ORDEAL</span>
-                </>
-              )}
+              <span className="hidden sm:inline xl:hidden">ANGELA</span>
             </button>
           )}
 
@@ -165,7 +127,7 @@ export function TopHudBar() {
                   ? 'Hide Agent Laverne & roaming Ordeal sprites for distraction-free reading'
                   : 'Show Agent Laverne & roaming Ordeal sprites'
               }
-              className={`clip-chamfer-sm inline-flex cursor-pointer items-center gap-1.5 border px-2.5 py-1.5 font-mono text-[11px] font-semibold tracking-[0.1em] uppercase transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1EF232] sm:px-3 ${
+              className={`clip-chamfer-sm inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 border px-2.5 py-1.5 font-mono text-[11px] font-semibold tracking-[0.1em] uppercase transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1EF232] sm:min-h-0 sm:px-3 ${
                 showSprite
                   ? 'border-[#35C97B]/75 bg-[#35C97B]/12 text-[#35C97B] hover:border-[#1EF232] hover:bg-[#35C97B]/20'
                   : 'border-[#F4A236]/75 bg-[#241809] text-[#F4A236] hover:border-[#F4F39E] hover:text-[#F4F39E]'
@@ -190,7 +152,7 @@ export function TopHudBar() {
             onClick={toggleSoundMuted}
             aria-pressed={soundMuted}
             title={soundMuted ? 'Unmute facility music & SFX' : 'Mute facility music & SFX'}
-            className={`clip-chamfer-sm inline-flex cursor-pointer items-center gap-1.5 border px-2.5 py-1.5 font-mono text-[11px] font-semibold tracking-[0.1em] uppercase transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F4F39E] sm:px-3 ${
+            className={`clip-chamfer-sm inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 border px-2.5 py-1.5 font-mono text-[11px] font-semibold tracking-[0.1em] uppercase transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F4F39E] sm:min-h-0 sm:px-3 ${
               soundMuted
                 ? 'border-[#E63946] bg-[#E63946]/15 text-[#E63946] hover:bg-[#E63946]/25'
                 : isWarningTrack
@@ -199,9 +161,9 @@ export function TopHudBar() {
             }`}
           >
             {soundMuted ? (
-              <VolumeX className="h-3.5 w-3.5 shrink-0" />
+              <VolumeX className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" />
             ) : (
-              <Volume2 className="h-3.5 w-3.5 shrink-0" />
+              <Volume2 className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" />
             )}
             <span className="hidden sm:inline">
               {soundMuted
@@ -212,7 +174,6 @@ export function TopHudBar() {
                     : '♪ NEUTRAL 01'
                   : 'SOUND: ON'}
             </span>
-            <span className="sm:hidden">{soundMuted ? 'MUTE' : 'SFX'}</span>
           </button>
 
           {/* Instant View / Skip Animations Toggle */}
@@ -222,17 +183,17 @@ export function TopHudBar() {
             onClick={toggleInstantView}
             aria-pressed={instantView}
             title="Skip animations and Work mini-game for faster commission & price browsing"
-            className={`clip-chamfer-sm inline-flex cursor-pointer items-center gap-1.5 border px-2.5 py-1.5 font-mono text-[11px] font-semibold tracking-[0.1em] uppercase transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F4F39E] sm:px-3 ${
+            className={`clip-chamfer-sm inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 border px-2.5 py-1.5 font-mono text-[11px] font-semibold tracking-[0.1em] uppercase transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F4F39E] sm:min-h-0 sm:px-3 ${
               instantView
                 ? 'border-[#F4F39E] bg-[#F4F39E] text-[#0A0A0A] hover:bg-[#FAF9BE]'
                 : 'border-[#5C5B44] bg-[#161612] text-[#F4F39E] hover:border-[#F4F39E] hover:bg-[#1E1E18]'
             }`}
           >
-            <Zap className="h-3.5 w-3.5 shrink-0" />
+            <Zap className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" />
             <span className="hidden md:inline">
               {instantView ? 'INSTANT VIEW: ON' : 'INSTANT VIEW / SKIP ANIM'}
             </span>
-            <span className="md:hidden">{instantView ? 'INSTANT: ON' : 'INSTANT VIEW'}</span>
+            <span className="text-[11px] md:hidden">{instantView ? 'FAST' : 'INSTANT'}</span>
           </button>
         </nav>
       </div>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useFacility } from '../context/useFacility'
 import type { CommissionTier, DepartmentId, GalleryItem } from '../data/portfolioData'
 import { AngelaDialogueOverlay } from './AngelaDialogueOverlay'
@@ -47,7 +47,6 @@ export function MainFacilityHub() {
     showSprite,
     instantView,
     plainMode,
-    triggerOrdeal,
     activeDialogue,
     closeDialogue,
   } = useFacility()
@@ -58,8 +57,6 @@ export function MainFacilityHub() {
     items: GalleryItem[]
     index: number
   } | null>(null)
-
-  const ordealSentinelRef = useRef<HTMLDivElement | null>(null)
 
   const handleJumpToDepartment = useCallback(
     (deptId: DepartmentId) => {
@@ -105,28 +102,6 @@ export function MainFacilityHub() {
     return () => observer.disconnect()
   }, [])
 
-  useEffect(() => {
-    const sentinel = ordealSentinelRef.current
-    if (!sentinel || instantView || plainMode) return
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[0]
-        if (entry?.isIntersecting) {
-          triggerOrdeal('auto')
-          observer.disconnect()
-        }
-      },
-      {
-        rootMargin: '0px 0px -15% 0px',
-        threshold: 0.1,
-      },
-    )
-
-    observer.observe(sentinel)
-    return () => observer.disconnect()
-  }, [instantView, plainMode, triggerOrdeal])
-
   const handleOpenLightbox = useCallback((item: GalleryItem, filteredList: GalleryItem[]) => {
     const idx = Math.max(
       0,
@@ -136,7 +111,10 @@ export function MainFacilityHub() {
   }, [])
 
   return (
-    <div id="main-facility-hub" className="relative min-h-screen w-full pt-[96px] text-[#F4F39E]">
+    <div
+      id="main-facility-hub"
+      className="relative min-h-screen w-full overflow-x-hidden pt-[114px] text-[#F4F39E] sm:pt-[96px]"
+    >
       {/* Official Asiyah -> Briah -> Atziluth Scrolling Layer Backgrounds */}
       <FacilityBackdrop />
 
@@ -147,7 +125,7 @@ export function MainFacilityHub() {
       <SephirotMiniMap activeDepartment={activeDepartment} onJump={handleJumpToDepartment} />
 
       {/* Main Scrollable 3-Layer Sephirot Tree Canvas */}
-      <main className="relative z-10 mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+      <main className="relative z-10 mx-auto max-w-7xl px-3.5 py-5 sm:px-6 sm:py-8 lg:px-8">
         {/* Continuous Subtle Glowing Tree-of-Life Spine Line down the Background */}
         <div
           aria-hidden="true"
@@ -179,14 +157,6 @@ export function MainFacilityHub() {
 
         {/* 2. Upper Center — INFORMATION TEAM (Yesod — Pricing Containment Units) */}
         <InformationTeamSection onSelectTier={setSelectedTier} />
-
-        {/* First-scroll Ordeal trigger sentinel right after Information Team */}
-        <div
-          ref={ordealSentinelRef}
-          id="ordeal-scroll-sentinel"
-          aria-hidden="true"
-          className="h-1 w-full"
-        />
 
         <TreeCircuitStem
           color="#9D7CF4"
@@ -303,8 +273,8 @@ export function MainFacilityHub() {
         <LaverneStage liteMode={deviceMode === 'tablet'} />
       )}
 
-      {/* DAWN OF CRIMSON/AMBER/GREEN/VIOLET Ordeal Cutscene & Suppression Strip */}
-      {!plainMode && <OrdealBanner />}
+      {/* DAWN OF CRIMSON/AMBER/GREEN/VIOLET Ordeal Cutscene & Suppression Strip (Desktop/Tablet only) */}
+      {!plainMode && supportsLaverne && <OrdealBanner />}
 
       {/* Day 19-Style Angela Visual Novel Dialogue Overlay */}
       {activeDialogue && (

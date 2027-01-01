@@ -547,6 +547,18 @@ export function AdminDashboard() {
             {activeTab === 'gallery' && (
               <AdminGalleryTab
                 artworks={artworks}
+                categories={settings.gallery_categories}
+                onChangeCategories={(nextCategories, renamed) => {
+                  setSettings((prev) => ({ ...prev, gallery_categories: nextCategories }))
+                  if (renamed) {
+                    setArtworks((prev) =>
+                      prev.map((a) =>
+                        a.category === renamed.from ? { ...a, category: renamed.to } : a,
+                      ),
+                    )
+                  }
+                  setHasUnsaved(true)
+                }}
                 onChangeArtworks={(next) => {
                   setArtworks(next)
                   setHasUnsaved(true)

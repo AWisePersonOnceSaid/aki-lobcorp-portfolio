@@ -113,14 +113,14 @@ export function ControlTeamSection({ onJump }: ControlTeamSectionProps) {
               <div className="mb-1.5 font-mono text-[10px] tracking-[0.16em] text-[#87865B] uppercase">
                 AGENT TRANSMISSION // BIO
               </div>
-              <p className="font-sans text-sm leading-relaxed text-[#F4F39E]/95 sm:text-[15px]">
+              <p className="font-sans text-[15px] leading-relaxed text-[#F4F39E]/95 sm:text-base">
                 &ldquo;{profile.bio}&rdquo;
               </p>
             </div>
 
             {/* Status Note & Quick Navigation CTAs */}
             <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-2 font-mono text-xs text-[#2AE384]">
+              <div className="flex items-center gap-2 font-mono text-sm text-[#2AE384] sm:text-xs">
                 <Sparkles className="h-4 w-4 shrink-0" />
                 <span>{profile.statusNote}</span>
               </div>
@@ -132,7 +132,7 @@ export function ControlTeamSection({ onJump }: ControlTeamSectionProps) {
                     playSfx('click')
                     onJump('information')
                   }}
-                  className="clip-chamfer-sm inline-flex cursor-pointer items-center gap-1.5 bg-[#F4F39E] px-4 py-2 font-display text-sm font-bold tracking-[0.12em] text-[#0A0A0A] uppercase transition-colors hover:bg-[#E63946]"
+                  className="clip-chamfer-sm inline-flex min-h-[46px] flex-1 cursor-pointer items-center justify-center gap-1.5 bg-[#F4F39E] px-4 py-2.5 font-display text-sm font-bold tracking-[0.12em] text-[#0A0A0A] uppercase transition-colors hover:bg-[#E63946] sm:min-h-0 sm:flex-none sm:py-2"
                 >
                   <span>VIEW PRICING &amp; TOS</span>
                   <ArrowDownRight className="h-4 w-4" />
@@ -143,7 +143,7 @@ export function ControlTeamSection({ onJump }: ControlTeamSectionProps) {
                     playSfx('click')
                     onJump('extraction')
                   }}
-                  className="clip-chamfer-sm inline-flex cursor-pointer items-center gap-1.5 border border-[#5C5B44] bg-[#161612] px-4 py-2 font-mono text-xs font-semibold tracking-[0.1em] text-[#F4F39E] uppercase transition-colors hover:border-[#F4F39E]"
+                  className="clip-chamfer-sm inline-flex min-h-[46px] flex-1 cursor-pointer items-center justify-center gap-1.5 border border-[#5C5B44] bg-[#161612] px-4 py-2.5 font-mono text-xs font-semibold tracking-[0.1em] text-[#F4F39E] uppercase transition-colors hover:border-[#F4F39E] sm:min-h-0 sm:flex-none sm:py-2"
                 >
                   <span>ORDER ON DISCORD</span>
                 </button>

@@ -1,10 +1,10 @@
 import {
+  DEFAULT_GALLERY_CATEGORIES,
   PORTFOLIO_DATA,
   type CommissionSlotItem,
   type CommissionSlotStatus,
   type CommissionStatus,
   type CommissionTier,
-  type GalleryCategory,
   type GalleryItem,
   type PortfolioDataset,
   type RiskLevel,
@@ -24,6 +24,7 @@ export interface SiteSettingsRow {
   commission_status: CommissionStatus
   status_note: string
   commission_slots: CommissionSlotItem[]
+  gallery_categories: string[]
   payment_methods: string[]
   will_draw: string[]
   wont_draw: string[]
@@ -47,7 +48,7 @@ export interface PricingTierRow {
 export interface ArtworkRow {
   id: string
   title: string
-  category: Exclude<GalleryCategory, 'All'>
+  category: string
   image_url: string
   risk_level: RiskLevel
   sort_order: number
@@ -203,9 +204,27 @@ function normalizeStatus(raw: unknown): CommissionStatus {
   return PORTFOLIO_DATA.profile.status
 }
 
-function normalizeCategory(raw: unknown): Exclude<GalleryCategory, 'All'> {
-  if (raw === 'Chibi' || raw === 'Sketches' || raw === 'Animation' || raw === '3D') return raw
-  return 'Chibi'
+function normalizeCategory(raw: unknown, fallbackCategory = 'Chibi'): string {
+  if (typeof raw === 'string' && raw.trim().length > 0 && raw.trim().toLowerCase() !== 'all') {
+    return raw.trim()
+  }
+  return fallbackCategory
+}
+
+function asGalleryCategories(value: unknown, fallback: string[]): string[] {
+  if (!Array.isArray(value)) return [...fallback]
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const item of value) {
+    const clean = typeof item === 'string' ? item.trim() : ''
+    if (!clean || clean.toLowerCase() === 'all') continue
+    const key = clean.toLowerCase()
+    if (!seen.has(key)) {
+      seen.add(key)
+      out.push(clean)
+    }
+  }
+  return out.length > 0 ? out : [...fallback]
 }
 
 /**
@@ -220,6 +239,7 @@ export function buildFallbackAdminBundle(): AdminBundle {
     commission_status: PORTFOLIO_DATA.profile.status,
     status_note: PORTFOLIO_DATA.profile.statusNote,
     commission_slots: PORTFOLIO_DATA.commissionSlots.map((s) => ({ ...s })),
+    gallery_categories: [...DEFAULT_GALLERY_CATEGORIES],
     payment_methods: [...PORTFOLIO_DATA.termsOfService.paymentMethods],
     will_draw: [...PORTFOLIO_DATA.termsOfService.willDraw],
     wont_draw: [...PORTFOLIO_DATA.termsOfService.wontDraw],
@@ -485,12 +505,17 @@ export async function fetchLivePortfolioDataset(): Promise<PortfolioDataset> {
       ? asCommissionSlots(settingsRow.commission_slots, PORTFOLIO_DATA.commissionSlots)
       : PORTFOLIO_DATA.commissionSlots
 
+    const galleryCategories = settingsRow
+      ? asGalleryCategories(settingsRow.gallery_categories, PORTFOLIO_DATA.galleryCategories)
+      : PORTFOLIO_DATA.galleryCategories
+
     return {
       profile,
       commissionSlots,
       commissionTiers,
       termsOfService,
       socials,
+      galleryCategories,
       gallery,
       angelaWelcome: angelaWelcomeRows.length > 0 ? angelaWelcomeRows : PORTFOLIO_DATA.angelaWelcome,
       laverneDialogues: {
@@ -548,6 +573,10 @@ export async function fetchAdminBundle(): Promise<AdminBundle> {
         commission_slots: asCommissionSlots(
           rawSettings.commission_slots,
           fallback.settings.commission_slots,
+        ),
+        gallery_categories: asGalleryCategories(
+          rawSettings.gallery_categories,
+          fallback.settings.gallery_categories,
         ),
         payment_methods: asStringArray(
           rawSettings.payment_methods,

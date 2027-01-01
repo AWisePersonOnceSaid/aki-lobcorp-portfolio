@@ -23,6 +23,8 @@ export interface DeviceState {
 
 const PC_MIN_WIDTH = 1024
 const TABLET_MIN_WIDTH = 768
+const TABLET_MIN_SHORT_SIDE = 600
+const PHONE_LANDSCAPE_MAX_HEIGHT = 520
 
 function detectTouchDevice(): boolean {
   if (typeof window === 'undefined') return false
@@ -49,22 +51,31 @@ function readDeviceState(): DeviceState {
 
   const width = window.innerWidth
   const height = window.innerHeight
+  const shortSide = Math.min(width, height)
   const isTouchDevice = detectTouchDevice()
-  const isPortrait = height > width
+  const isPortrait = height >= width
+
+  // Phones rotated sideways: touch device in landscape with short height (< 520px)
+  const isPhoneLandscape = isTouchDevice && !isPortrait && height < PHONE_LANDSCAPE_MAX_HEIGHT
+  // iPads / Tablets work normally in BOTH portrait and landscape (short side >= 600px)
+  const isTabletViewport =
+    (isTouchDevice && shortSide >= TABLET_MIN_SHORT_SIDE) ||
+    (!isTouchDevice && width >= TABLET_MIN_WIDTH && width < PC_MIN_WIDTH)
 
   let deviceMode: DeviceMode = 'mobile'
   if (!isTouchDevice && width >= PC_MIN_WIDTH) {
     deviceMode = 'desktop'
-  } else if (width >= TABLET_MIN_WIDTH && !isPortrait) {
-    // iPad / touch tablets >= 768px in landscape (and mid-width landscape viewports) -> Lite Mode
+  } else if (isTabletViewport && !isPhoneLandscape) {
     deviceMode = 'tablet'
   } else {
     deviceMode = 'mobile'
   }
 
   const isPC = deviceMode === 'desktop'
+  // Laverne & Ordeals stay enabled on Desktop & Tablet, and disabled on Phones
   const supportsLaverne = deviceMode === 'desktop' || deviceMode === 'tablet'
-  const shouldBlockOrientation = isTouchDevice && isPortrait
+  // Block ONLY phones rotated sideways into landscape!
+  const shouldBlockOrientation = isPhoneLandscape
 
   return {
     deviceMode,

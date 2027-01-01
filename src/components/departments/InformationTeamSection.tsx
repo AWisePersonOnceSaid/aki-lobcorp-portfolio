@@ -247,8 +247,8 @@ export function InformationTeamSection({ onSelectTier }: InformationTeamSectionP
                   </div>
 
                   {/* Unit Title & Description */}
-                  <div className="px-3.5 pt-3 pb-3">
-                    <div className="flex items-center justify-between font-mono text-[10px]">
+                  <div className="px-4 pt-3.5 pb-3.5 sm:px-3.5 sm:pt-3 sm:pb-3">
+                    <div className="flex items-center justify-between font-mono text-xs sm:text-[10px]">
                       <span
                         className="font-bold tracking-[0.12em] uppercase"
                         style={{ color: riskStyle.border }}
@@ -259,30 +259,30 @@ export function InformationTeamSection({ onSelectTier }: InformationTeamSectionP
                         {isClassified ? 'SEALED' : `MAX ${tier.maxPeBoxes} PE`}
                       </span>
                     </div>
-                    <h3 className="mt-1 font-display text-lg font-bold tracking-[0.06em] text-[#F4F39E] uppercase leading-tight">
+                    <h3 className="mt-1 font-display text-xl font-bold tracking-[0.06em] text-[#F4F39E] uppercase leading-tight sm:text-lg">
                       {tier.title}
                     </h3>
-                    <p className="mt-1.5 font-mono text-[11px] leading-snug text-[#A9A86D]">
+                    <p className="mt-1.5 font-sans text-sm leading-snug text-[#C8C794] sm:font-mono sm:text-[11px] sm:text-[#A9A86D]">
                       {isUnlocked || isClassified
                         ? tier.description
-                        : 'Initiate Work order to roll PE/NE-Boxes and unlock pricing & previews.'}
+                        : 'Tap to run Work inside the Containment Chamber and unlock pricing & previews.'}
                     </p>
                   </div>
                 </div>
 
                 {/* Bottom Action Footer */}
-                <div className="border-t border-[#2A2A22] bg-[#0B0B09] px-3.5 py-2.5 font-mono text-[11px]">
+                <div className="flex min-h-[46px] items-center border-t border-[#2A2A22] bg-[#0B0B09] px-4 py-2.5 font-mono text-xs sm:min-h-0 sm:px-3.5 sm:text-[11px]">
                   {isClassified ? (
-                    <div className="flex items-center justify-between font-bold text-[#E61E2A]">
+                    <div className="flex w-full items-center justify-between font-bold text-[#E61E2A]">
                       <span>LOCKED UNIT</span>
                       <span>INSPECT →</span>
                     </div>
                   ) : isUnlocked ? (
-                    <div className="space-y-1">
+                    <div className="w-full space-y-1">
                       <div className="font-bold text-[#1EF232]">{tier.headlinePrice}</div>
-                      <div className="flex items-center justify-between text-[10px] text-[#C8C794]">
+                      <div className="flex items-center justify-between text-[11px] text-[#C8C794] sm:text-[10px]">
                         <span className="inline-flex items-center gap-1">
-                          <Eye className="h-3 w-3 text-[#1EF232]" />
+                          <Eye className="h-3.5 w-3.5 text-[#1EF232] sm:h-3 sm:w-3" />
                           UNLOCKED
                         </span>
                         <span className="group-hover:text-[#F4F39E]">DETAILS →</span>
@@ -290,7 +290,7 @@ export function InformationTeamSection({ onSelectTier }: InformationTeamSectionP
                     </div>
                   ) : (
                     <div
-                      className="flex items-center justify-between font-bold transition-colors"
+                      className="flex w-full items-center justify-between font-bold transition-colors"
                       style={{ color: riskStyle.border }}
                     >
                       <span>INITIATE WORK</span>

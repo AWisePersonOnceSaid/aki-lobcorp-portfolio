@@ -422,14 +422,14 @@ export function WelfareTeamSection({ onJump }: WelfareTeamSectionProps) {
                 </div>
               ) : null}
 
-              {/* Direct Interactive Buttons: [Talk] [Dance] [Trigger Ordeal / Suppress] */}
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              {/* Direct Interactive Buttons: [Talk] [Dance] [Trigger Dawn Ordeal / Suppress] */}
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <button
                   id="laverne-deck-talk"
                   type="button"
                   disabled={plainMode || !supportsLaverne || !showSprite}
                   onClick={() => dispatchLaverneAction('talk')}
-                  className="clip-chamfer-sm inline-flex cursor-pointer items-center justify-center gap-1.5 border border-[#60A5FA] bg-[#10203E] px-3 py-2 font-mono text-[11px] font-bold tracking-[0.08em] text-[#DBEAFE] uppercase transition-colors hover:bg-[#3B82F6] hover:text-[#060911] disabled:cursor-not-allowed disabled:opacity-45"
+                  className="clip-chamfer-sm inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 border border-[#60A5FA] bg-[#10203E] px-3 py-2 font-mono text-xs font-bold tracking-[0.08em] text-[#DBEAFE] uppercase transition-colors hover:bg-[#3B82F6] hover:text-[#060911] disabled:cursor-not-allowed disabled:opacity-45 sm:min-h-0 sm:text-[11px]"
                 >
                   <MessageCircle className="h-3.5 w-3.5" />
                   <span>[TALK]</span>
@@ -440,42 +440,42 @@ export function WelfareTeamSection({ onJump }: WelfareTeamSectionProps) {
                   type="button"
                   disabled={plainMode || !supportsLaverne || !showSprite}
                   onClick={() => dispatchLaverneAction('dance')}
-                  className="clip-chamfer-sm inline-flex cursor-pointer items-center justify-center gap-1.5 border border-[#F4F39E] bg-[#242310] px-3 py-2 font-mono text-[11px] font-bold tracking-[0.08em] text-[#F4F39E] uppercase transition-colors hover:bg-[#F4F39E] hover:text-[#0A0A0A] disabled:cursor-not-allowed disabled:opacity-45"
+                  className="clip-chamfer-sm inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 border border-[#F4F39E] bg-[#242310] px-3 py-2 font-mono text-xs font-bold tracking-[0.08em] text-[#F4F39E] uppercase transition-colors hover:bg-[#F4F39E] hover:text-[#0A0A0A] disabled:cursor-not-allowed disabled:opacity-45 sm:min-h-0 sm:text-[11px]"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
                   <span>[DANCE]</span>
                 </button>
-
-                <button
-                  id="laverne-deck-ordeal"
-                  type="button"
-                  disabled={plainMode}
-                  onClick={() => {
-                    if (isOrdealLive) {
-                      suppressOrdeal()
-                    } else if (!activeOrdeal) {
-                      triggerOrdeal('manual')
-                    }
-                  }}
-                  className={`clip-chamfer-sm inline-flex cursor-pointer items-center justify-center gap-1.5 border px-3 py-2 font-mono text-[11px] font-bold tracking-[0.08em] uppercase transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
-                    isOrdealLive
-                      ? 'border-[#1EF232] bg-[#1EF232]/20 text-[#A8FFB1] hover:bg-[#1EF232] hover:text-[#0A0A0A]'
-                      : 'border-[#E63946] bg-[#2A0E12] text-[#FF8A93] hover:bg-[#E63946] hover:text-[#0A0A0A]'
-                  }`}
-                >
-                  {isOrdealLive ? (
-                    <>
-                      <ShieldCheck className="h-3.5 w-3.5" />
-                      <span>[SUPPRESS]</span>
-                    </>
-                  ) : (
-                    <>
-                      <AlertOctagon className="h-3.5 w-3.5" />
-                      <span>[ORDEAL]</span>
-                    </>
-                  )}
-                </button>
               </div>
+
+              <button
+                id="laverne-deck-ordeal"
+                type="button"
+                disabled={plainMode || !supportsLaverne}
+                onClick={() => {
+                  if (isOrdealLive) {
+                    suppressOrdeal()
+                  } else if (!activeOrdeal) {
+                    triggerOrdeal('manual')
+                  }
+                }}
+                className={`clip-chamfer-sm inline-flex min-h-[46px] w-full cursor-pointer items-center justify-center gap-2 border-2 px-4 py-2.5 font-display text-sm font-bold tracking-[0.12em] uppercase transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+                  isOrdealLive
+                    ? 'border-[#1EF232] bg-[#1EF232]/20 text-[#A8FFB1] hover:bg-[#1EF232] hover:text-[#0A0A0A]'
+                    : 'border-[#E63946] bg-[#2A0E12] text-[#FF8A93] hover:bg-[#E63946] hover:text-[#0A0A0A]'
+                }`}
+              >
+                {isOrdealLive ? (
+                  <>
+                    <ShieldCheck className="h-4 w-4 shrink-0" />
+                    <span>SUPPRESS ACTIVE ORDEAL</span>
+                  </>
+                ) : (
+                  <>
+                    <AlertOctagon className="h-4 w-4 shrink-0" />
+                    <span>TRIGGER DAWN ORDEAL</span>
+                  </>
+                )}
+              </button>
             </div>
           </div>
         )}

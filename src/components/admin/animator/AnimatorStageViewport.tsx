@@ -21,6 +21,7 @@ import {
   type LaverneRigPart,
   type Mat2D,
   type RigPoseMap,
+  type SoftMeshSpec,
 } from '../../../data/laverneRig'
 import { assetUrl } from '../../../utils/assetUrl'
 
@@ -38,6 +39,10 @@ interface AnimatorStageViewportProps {
   onionSkin: boolean
   onionPosePrev?: RigPoseMap | null
   onionPoseNext?: RigPoseMap | null
+  showMeshOverlay?: boolean
+  softMeshSpecs?: Record<SoftMeshSpec['id'], SoftMeshSpec>
+  selectedMeshId?: SoftMeshSpec['id']
+  onToggleMeshOverlay?: () => void
   onChangeTool: (tool: AnimatorTool) => void
   onToggleMirrored: () => void
   onToggleOnionSkin: () => void
@@ -90,6 +95,10 @@ export function AnimatorStageViewport({
   onionSkin,
   onionPosePrev,
   onionPoseNext,
+  showMeshOverlay = false,
+  softMeshSpecs,
+  selectedMeshId = 'back_hair',
+  onToggleMeshOverlay,
   onChangeTool,
   onToggleMirrored,
   onToggleOnionSkin,
@@ -385,6 +394,20 @@ export function AnimatorStageViewport({
             Bones
           </button>
 
+          {onToggleMeshOverlay && (
+            <button
+              type="button"
+              onClick={onToggleMeshOverlay}
+              className={`cursor-pointer border px-1.5 py-1 font-bold uppercase ${
+                showMeshOverlay
+                  ? 'border-[#38D9FF] bg-[#38D9FF]/20 text-[#38D9FF]'
+                  : 'border-[#333328] bg-[#0E0E0A] text-[#8E8D63]'
+              }`}
+            >
+              Mesh
+            </button>
+          )}
+
           <div className="ml-1 flex items-center border border-[#333328] bg-[#0E0E0A]">
             <button
               type="button"
@@ -540,6 +563,66 @@ export function AnimatorStageViewport({
               )
             })}
           </div>
+
+          {/* Soft-Mesh Wireframe Grid Overlay (when Mesh toggle is ON) */}
+          {showMeshOverlay && softMeshSpecs && (
+            <svg
+              viewBox={`0 0 ${STAGE_SIZE} ${STAGE_SIZE}`}
+              className="pointer-events-none absolute inset-0 z-35 h-full w-full overflow-visible"
+            >
+              {(Object.values(softMeshSpecs) as SoftMeshSpec[]).map((spec) => {
+                const isFocus = spec.id === selectedMeshId
+                const partFk = fk[spec.id]
+                const m = partFk?.matrix ?? ([1, 0, 0, 1, 0, 0] as Mat2D)
+                const { x, y, w, h } = spec.bbox
+                const cols = Math.max(1, spec.cols)
+                const rows = Math.max(2, spec.rows)
+                const lines: string[] = []
+                const pinnedPts: [number, number][] = []
+                for (let r = 0; r <= rows; r++) {
+                  for (let c = 0; c <= cols; c++) {
+                    const rx = x + (w * c) / cols
+                    const ry = y + (h * r) / rows
+                    const [wx, wy] = applyMat2D(m, rx, ry)
+                    const [ox, oy] = toOverlayXY(wx * DISPLAY_SCALE, wy * DISPLAY_SCALE)
+                    if (r < spec.pinnedRows) {
+                      pinnedPts.push([ox, oy])
+                    }
+                    if (c < cols) {
+                      const [wx2, wy2] = applyMat2D(m, x + (w * (c + 1)) / cols, ry)
+                      const [ox2, oy2] = toOverlayXY(wx2 * DISPLAY_SCALE, wy2 * DISPLAY_SCALE)
+                      lines.push(`M ${ox.toFixed(1)} ${oy.toFixed(1)} L ${ox2.toFixed(1)} ${oy2.toFixed(1)}`)
+                    }
+                    if (r < rows) {
+                      const [wx3, wy3] = applyMat2D(m, rx, y + (h * (r + 1)) / rows)
+                      const [ox3, oy3] = toOverlayXY(wx3 * DISPLAY_SCALE, wy3 * DISPLAY_SCALE)
+                      lines.push(`M ${ox.toFixed(1)} ${oy.toFixed(1)} L ${ox3.toFixed(1)} ${oy3.toFixed(1)}`)
+                    }
+                  }
+                }
+                return (
+                  <g key={`mesh-grid-${spec.id}`} opacity={isFocus ? 0.95 : 0.35}>
+                    <path
+                      d={lines.join(' ')}
+                      fill="none"
+                      stroke={isFocus ? '#38D9FF' : '#93C5FD'}
+                      strokeWidth={isFocus ? 1.3 : 0.8}
+                    />
+                    {pinnedPts.map(([px, py], i) => (
+                      <rect
+                        key={i}
+                        x={px - 2.2}
+                        y={py - 2.2}
+                        width={4.4}
+                        height={4.4}
+                        fill="#E63946"
+                      />
+                    ))}
+                  </g>
+                )
+              })}
+            </svg>
+          )}
 
           {/* Interactive Bone Tree Overlay & Direct Gizmo Handles */}
           {showBonesOverlay && (

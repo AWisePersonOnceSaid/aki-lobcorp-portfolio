@@ -1,3 +1,4 @@
+import { computeLavernePose } from '../components/laverne/lavernePoseEngine'
 import {
   DEFAULT_LAVERNE_RIG,
   type BonePoseOffset,
@@ -25,13 +26,13 @@ export const LAVERNE_CLIP_META: {
   defaultLoop: boolean
   description: string
 }[] = [
-  { name: 'idle', label: 'IDLE', defaultDurationMs: 2400, defaultLoop: true, description: 'Standing breathing loop' },
+  { name: 'idle', label: 'IDLE', defaultDurationMs: 2800, defaultLoop: true, description: 'Standing breathing loop' },
   { name: 'walk', label: 'WALK', defaultDurationMs: 850, defaultLoop: true, description: 'Patrol walk cycle' },
   { name: 'dance', label: 'DANCE', defaultDurationMs: 780, defaultLoop: true, description: 'BongBong dance loop' },
-  { name: 'talk1', label: 'TALK 1', defaultDurationMs: 1800, defaultLoop: true, description: 'Thinking pose talk' },
-  { name: 'talk2', label: 'TALK 2', defaultDurationMs: 1600, defaultLoop: true, description: 'Hand-gesture talk' },
+  { name: 'talk1', label: 'TALK 1', defaultDurationMs: 2400, defaultLoop: true, description: 'Thinking pose talk' },
+  { name: 'talk2', label: 'TALK 2', defaultDurationMs: 1800, defaultLoop: true, description: 'Hand-gesture talk' },
   { name: 'work', label: 'WORK', defaultDurationMs: 1200, defaultLoop: true, description: 'Clipboard scribble loop' },
-  { name: 'suppress', label: 'SUPPRESS', defaultDurationMs: 1000, defaultLoop: true, description: 'Crossbow suppression stance' },
+  { name: 'suppress', label: 'SUPPRESS', defaultDurationMs: 1200, defaultLoop: true, description: 'Crossbow suppression stance' },
 ]
 
 export type BezierCurve = [number, number, number, number] | 'step'
@@ -56,6 +57,8 @@ export interface BoneRigOverride {
   pivotY?: number
   x?: number
   y?: number
+  scaleX?: number
+  scaleY?: number
   zIndex?: number
 }
 
@@ -239,8 +242,17 @@ export function evaluateAnimationClip(
   const zOverrides: Partial<Record<LavernePartId, number>> = {}
 
   for (const part of parts) {
+    const ov = clip.rig_overrides?.[part.id]
+    const baseSX = typeof ov?.scaleX === 'number' && Number.isFinite(ov.scaleX) ? ov.scaleX : 1
+    const baseSY = typeof ov?.scaleY === 'number' && Number.isFinite(ov.scaleY) ? ov.scaleY : 1
+
     const rawKeys = clip.tracks.bones[part.id]
-    if (!rawKeys || rawKeys.length === 0) continue
+    if (!rawKeys || rawKeys.length === 0) {
+      if (baseSX !== 1 || baseSY !== 1) {
+        pose[part.id] = { scaleX: baseSX, scaleY: baseSY }
+      }
+      continue
+    }
 
     const keys =
       rawKeys.length > 1
@@ -292,8 +304,8 @@ export function evaluateAnimationClip(
         tx: prev.tx,
         ty: prev.ty,
         rot: prev.rot,
-        scaleX: prev.scaleX,
-        scaleY: prev.scaleY,
+        scaleX: prev.scaleX * baseSX,
+        scaleY: prev.scaleY * baseSY,
       }
     } else {
       const linearT = (timeMs - segStart) / (segEnd - segStart)
@@ -302,8 +314,8 @@ export function evaluateAnimationClip(
         tx: lerpNum(prev.tx, next.tx, easedT),
         ty: lerpNum(prev.ty, next.ty, easedT),
         rot: lerpNum(prev.rot, next.rot, easedT),
-        scaleX: lerpNum(prev.scaleX, next.scaleX, easedT),
-        scaleY: lerpNum(prev.scaleY, next.scaleY, easedT),
+        scaleX: lerpNum(prev.scaleX, next.scaleX, easedT) * baseSX,
+        scaleY: lerpNum(prev.scaleY, next.scaleY, easedT) * baseSY,
       }
     }
 
@@ -369,13 +381,26 @@ export function createBlankClip(clipName: LaverneClipName): LaverneAnimationClip
   }
 }
 
+function round1(n: number | undefined, fallback = 0): number {
+  if (typeof n !== 'number' || !Number.isFinite(n)) return fallback
+  return Math.round(n * 10) / 10
+}
+
+function round2(n: number | undefined, fallback = 1): number {
+  if (typeof n !== 'number' || !Number.isFinite(n)) return fallback
+  return Math.round(n * 100) / 100
+}
+
 /**
- * Generates a starter keyframed BongBong Dance clip (or subtle idle/talk starter)
- * so the user can immediately inspect & tweak real keyframes + curves in the Studio!
+ * Samples Laverne's existing built-in procedural animation (`computeLavernePose`)
+ * into clean, editable base keyframes for ANY of the 7 clips (`idle`, `walk`,
+ * `dance`, `talk1`, `talk2`, `work`, `suppress`) so Aki can tweak existing
+ * motions directly instead of starting from a blank static pose.
  */
-export function createStarterClip(clipName: LaverneClipName): LaverneAnimationClip {
+export function createBaseAnimationClip(clipName: LaverneClipName): LaverneAnimationClip {
+  const ease: BezierCurve = [0.42, 0, 0.58, 1]
+
   if (clipName === 'dance') {
-    const ease: BezierCurve = [0.42, 0, 0.58, 1]
     const kf = (
       timeMs: number,
       vals: Partial<Omit<BoneKeyframe, 'id' | 'timeMs'>>,
@@ -412,17 +437,18 @@ export function createStarterClip(clipName: LaverneClipName): LaverneAnimationCl
             kf(0, { rot: -25, scaleX: 1.03, scaleY: 0.96 }),
             kf(390, { rot: 25, scaleX: 0.96, scaleY: 1.04 }),
           ],
+          back_hair: [kf(0, { rot: -6 }), kf(390, { rot: 6 })],
           upper_arm_r: [
             kf(0, { tx: 8, ty: -8, rot: -110, zIndex: 22 }),
-            kf(390, { tx: 0, ty: 0, rot: -30, zIndex: 17 }),
+            kf(390, { tx: 0, ty: 0, rot: -30, zIndex: 22 }),
           ],
           lower_arm_r: [
             kf(0, { tx: -6, ty: -14, rot: -104, zIndex: 23 }),
-            kf(390, { tx: 0, ty: 0, rot: 2, zIndex: 19 }),
+            kf(390, { tx: 0, ty: 0, rot: 2, zIndex: 23 }),
           ],
           hand_r: [
             kf(0, { rot: -14, zIndex: 22 }),
-            kf(390, { rot: 0, zIndex: 18 }),
+            kf(390, { rot: 0, zIndex: 22 }),
           ],
           upper_arm_l: [
             kf(0, { tx: -4, ty: 0, rot: 22 }),
@@ -440,27 +466,105 @@ export function createStarterClip(clipName: LaverneClipName): LaverneAnimationCl
     }
   }
 
-  // Generic 2-keyframe starter on torso & head for any other clip
-  const base = createBlankClip(clipName)
-  const mid = Math.round(base.duration_ms / 2)
-  base.tracks.bones.torso = [
-    { id: makeKeyframeId(), timeMs: 0, tx: 0, ty: 0, rot: 0, scaleX: 1, scaleY: 1, curve: [0.42, 0, 0.58, 1] },
-    { id: makeKeyframeId(), timeMs: mid, tx: 0, ty: -6, rot: 2, scaleX: 1, scaleY: 1, curve: [0.42, 0, 0.58, 1] },
-  ]
-  base.tracks.bones.head = [
-    { id: makeKeyframeId(), timeMs: 0, tx: 0, ty: 0, rot: -2, scaleX: 1, scaleY: 1, curve: [0.42, 0, 0.58, 1] },
-    { id: makeKeyframeId(), timeMs: mid, tx: 0, ty: -2, rot: 3, scaleX: 1, scaleY: 1, curve: [0.42, 0, 0.58, 1] },
-  ]
-  base.tracks.sprites = [
-    {
-      id: makeKeyframeId(),
-      timeMs: 0,
-      eye: clipName === 'talk1' || clipName === 'suppress' ? 'battle' : 'open',
-      mouth: clipName === 'suppress' ? 'battle' : 'closed',
-    },
-  ]
-  return base
+  // Sample real built-in procedural animation (`computeLavernePose`) for the remaining 6 clips!
+  const meta = LAVERNE_CLIP_META.find((m) => m.name === clipName) ?? LAVERNE_CLIP_META[0]
+  const durationMs = meta.defaultDurationMs
+  const sampleCount = clipName === 'walk' ? 6 : 4
+  const bones: Partial<Record<LavernePartId, BoneKeyframe[]>> = {}
+  const rigOverrides: RigOverridesMap = {}
+
+  for (let i = 0; i < sampleCount; i++) {
+    const timeMs = Math.round((durationMs / sampleCount) * i)
+    const timeSec = timeMs / 1000
+    const poseMap = computeLavernePose({
+      state:
+        clipName === 'idle'
+          ? 'IDLE'
+          : clipName === 'walk'
+            ? 'WALK'
+            : clipName === 'work'
+              ? 'WORK'
+              : clipName === 'suppress'
+                ? 'ATTACK'
+                : 'TALK',
+      timeSec,
+      pendulumDeg: 0,
+      pendulumVel: 0,
+      weaponPhase: clipName === 'suppress' ? 'aiming' : 'holstered',
+      weaponDrawT: clipName === 'suppress' ? 1 : 0,
+      recoilAmount: clipName === 'suppress' && i === 1 ? 0.85 : 0,
+      dropFactor: 0,
+      talkVariant: clipName === 'talk2' ? 2 : 1,
+    })
+
+    for (const [partKey, off] of Object.entries(poseMap) as [LavernePartId, BonePoseOffset][]) {
+      if (!off) continue
+      const hasMotion =
+        Math.abs(off.tx ?? 0) > 0.05 ||
+        Math.abs(off.ty ?? 0) > 0.05 ||
+        Math.abs(off.rot ?? 0) > 0.05 ||
+        Math.abs((off.scaleX ?? 1) - 1) > 0.005 ||
+        Math.abs((off.scaleY ?? 1) - 1) > 0.005
+
+      // Always include zIndex overrides for special states (Talk 1 thinking arm, Work arm, Suppress crossbow)
+      let zIndex: number | undefined
+      if (clipName === 'talk1' && (partKey === 'upper_arm_l' || partKey === 'lower_arm_l' || partKey === 'hand_l')) {
+        zIndex = 21
+      } else if (clipName === 'work' && (partKey === 'upper_arm_l' || partKey === 'lower_arm_l' || partKey === 'hand_l')) {
+        zIndex = 14
+      } else if (clipName === 'suppress' && partKey === 'weapon') {
+        zIndex = 25
+      }
+
+      if (!hasMotion && zIndex === undefined && !bones[partKey]) continue
+
+      const arr = bones[partKey] ?? []
+      arr.push({
+        id: makeKeyframeId(),
+        timeMs,
+        tx: round1(off.tx, 0),
+        ty: round1(off.ty, 0),
+        rot: round1(off.rot, 0),
+        scaleX: round2(off.scaleX, 1),
+        scaleY: round2(off.scaleY, 1),
+        zIndex,
+        curve: ease,
+      })
+      bones[partKey] = arr
+    }
+  }
+
+  // Sprite swap base keyframes matching each built-in state
+  let sprites: SpriteKeyframe[] = [{ id: makeKeyframeId(), timeMs: 0, eye: 'open', mouth: 'closed' }]
+  if (clipName === 'talk1') {
+    sprites = [
+      { id: makeKeyframeId(), timeMs: 0, eye: 'battle', mouth: 'a' },
+      { id: makeKeyframeId(), timeMs: Math.round(durationMs * 0.25), eye: 'battle', mouth: 'e' },
+      { id: makeKeyframeId(), timeMs: Math.round(durationMs * 0.5), eye: 'battle', mouth: 'ou' },
+      { id: makeKeyframeId(), timeMs: Math.round(durationMs * 0.75), eye: 'battle', mouth: 'closed' },
+    ]
+  } else if (clipName === 'talk2') {
+    sprites = [
+      { id: makeKeyframeId(), timeMs: 0, eye: 'open', mouth: 'a' },
+      { id: makeKeyframeId(), timeMs: Math.round(durationMs * 0.3), eye: 'open', mouth: 'e' },
+      { id: makeKeyframeId(), timeMs: Math.round(durationMs * 0.6), eye: 'open', mouth: 'ou' },
+      { id: makeKeyframeId(), timeMs: Math.round(durationMs * 0.85), eye: 'open', mouth: 'closed' },
+    ]
+  } else if (clipName === 'suppress') {
+    sprites = [{ id: makeKeyframeId(), timeMs: 0, eye: 'battle', mouth: 'battle' }]
+  }
+
+  return {
+    clip_name: clipName,
+    duration_ms: durationMs,
+    loop: meta.defaultLoop,
+    rig_overrides: rigOverrides,
+    tracks: { bones, sprites },
+  }
 }
+
+/** Alias kept for backwards compatibility */
+export const createStarterClip = createBaseAnimationClip
 
 function normalizeCurve(raw: unknown): BezierCurve {
   if (raw === 'step') return 'step'
@@ -534,6 +638,8 @@ export function normalizeAnimationRow(raw: unknown): LaverneAnimationClip | null
       if (typeof ov.pivotY === 'number' && Number.isFinite(ov.pivotY)) clean.pivotY = ov.pivotY
       if (typeof ov.x === 'number' && Number.isFinite(ov.x)) clean.x = ov.x
       if (typeof ov.y === 'number' && Number.isFinite(ov.y)) clean.y = ov.y
+      if (typeof ov.scaleX === 'number' && Number.isFinite(ov.scaleX)) clean.scaleX = ov.scaleX
+      if (typeof ov.scaleY === 'number' && Number.isFinite(ov.scaleY)) clean.scaleY = ov.scaleY
       if (typeof ov.zIndex === 'number' && Number.isFinite(ov.zIndex)) clean.zIndex = Math.round(ov.zIndex)
       if (Object.keys(clean).length > 0) rig_overrides[partId] = clean
     }

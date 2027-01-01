@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import { Expand, Image as ImageIcon, Layers } from 'lucide-react'
 import { useFacility } from '../../context/useFacility'
 import {
-  GALLERY_CATEGORIES,
   LOBCORP_ASSETS,
   RISK_STYLES,
   type GalleryCategory,
@@ -88,10 +87,32 @@ export function CentralCommandSection({ onOpenLightbox }: CentralCommandSectionP
   const [activeFilter, setActiveFilter] = useState<GalleryCategory>('All')
   const [currentPage, setCurrentPage] = useState<number>(1)
 
+  const dynamicCategories = useMemo(() => {
+    const out: string[] = ['All']
+    const seen = new Set<string>(['all'])
+    for (const cat of portfolioData.galleryCategories) {
+      const clean = cat.trim()
+      if (clean && !seen.has(clean.toLowerCase())) {
+        seen.add(clean.toLowerCase())
+        out.push(clean)
+      }
+    }
+    for (const item of portfolioData.gallery) {
+      const clean = item.category.trim()
+      if (clean && !seen.has(clean.toLowerCase())) {
+        seen.add(clean.toLowerCase())
+        out.push(clean)
+      }
+    }
+    return out
+  }, [portfolioData.galleryCategories, portfolioData.gallery])
+
+  const effectiveFilter = dynamicCategories.includes(activeFilter) ? activeFilter : 'All'
+
   const filteredItems = useMemo(() => {
-    if (activeFilter === 'All') return portfolioData.gallery
-    return portfolioData.gallery.filter((item) => item.category === activeFilter)
-  }, [activeFilter, portfolioData.gallery])
+    if (effectiveFilter === 'All') return portfolioData.gallery
+    return portfolioData.gallery.filter((item) => item.category === effectiveFilter)
+  }, [effectiveFilter, portfolioData.gallery])
 
   const totalPages = Math.max(1, Math.ceil(filteredItems.length / ITEMS_PER_PAGE))
   const safePage = Math.min(currentPage, totalPages)
@@ -102,18 +123,15 @@ export function CentralCommandSection({ onOpenLightbox }: CentralCommandSectionP
   )
 
   const categoryCounts = useMemo(() => {
-    const counts: Record<GalleryCategory, number> = {
-      All: portfolioData.gallery.length,
-      Chibi: 0,
-      Sketches: 0,
-      Animation: 0,
-      '3D': 0,
+    const counts: Record<string, number> = { All: portfolioData.gallery.length }
+    for (const cat of dynamicCategories) {
+      if (cat !== 'All') counts[cat] = 0
     }
     for (const item of portfolioData.gallery) {
-      counts[item.category] += 1
+      counts[item.category] = (counts[item.category] ?? 0) + 1
     }
     return counts
-  }, [portfolioData.gallery])
+  }, [dynamicCategories, portfolioData.gallery])
 
   const goToPage = (nextPage: number) => {
     const clamped = Math.max(1, Math.min(totalPages, nextPage))
@@ -146,19 +164,20 @@ export function CentralCommandSection({ onOpenLightbox }: CentralCommandSectionP
         Central Command Team — Art Gallery
       </h2>
 
-      {/* Golden Central Command Filter Bar */}
+      {/* Golden Central Command Dynamic Filter Bar */}
       <div
         role="tablist"
         aria-label="Gallery Category Filters"
-        className="mb-5 flex flex-wrap items-center justify-between gap-3 border-2 border-[#EAB308]/55 bg-[#120F07]/88 px-4 py-3 shadow-[0_0_28px_rgba(234,179,8,0.12)] backdrop-blur-[2px]"
+        className="mb-5 flex flex-wrap items-center justify-between gap-3 border-2 border-[#EAB308]/55 bg-[#120F07]/88 px-3 py-3 shadow-[0_0_28px_rgba(234,179,8,0.12)] backdrop-blur-[2px] sm:px-4"
       >
         <div className="flex flex-wrap items-center gap-2">
-          {GALLERY_CATEGORIES.map((category) => {
-            const selected = activeFilter === category
+          {dynamicCategories.map((category) => {
+            const selected = effectiveFilter === category
+            const slug = category.toLowerCase().replace(/[^a-z0-9]+/g, '-')
             return (
               <button
                 key={category}
-                id={`gallery-filter-${category.toLowerCase()}`}
+                id={`gallery-filter-${slug}`}
                 role="tab"
                 type="button"
                 aria-selected={selected}
@@ -167,7 +186,7 @@ export function CentralCommandSection({ onOpenLightbox }: CentralCommandSectionP
                   setActiveFilter(category)
                   setCurrentPage(1)
                 }}
-                className={`clip-chamfer-sm inline-flex cursor-pointer items-center gap-2 border px-3.5 py-1.5 font-mono text-xs font-semibold tracking-[0.1em] uppercase transition-colors ${
+                className={`clip-chamfer-sm inline-flex min-h-[40px] cursor-pointer items-center gap-2 border px-3.5 py-1.5 font-mono text-xs font-semibold tracking-[0.08em] uppercase transition-colors sm:min-h-0 ${
                   selected
                     ? 'border-[#EAB308] bg-[#EAB308] text-[#0A0A0A]'
                     : 'border-[#473B17] bg-[#18140B] text-[#E6D69E] hover:border-[#EAB308] hover:text-[#FEF08A]'
@@ -179,24 +198,24 @@ export function CentralCommandSection({ onOpenLightbox }: CentralCommandSectionP
                     selected ? 'bg-[#0A0A0A]/20 text-[#0A0A0A]' : 'text-[#A69252]'
                   }`}
                 >
-                  {categoryCounts[category]}
+                  {categoryCounts[category] ?? 0}
                 </span>
               </button>
             )
           })}
         </div>
 
-        <span className="font-mono text-[10px] tracking-[0.14em] text-[#C8B268] uppercase">
+        <span className="font-mono text-[11px] tracking-[0.12em] text-[#C8B268] uppercase sm:text-[10px]">
           SHOWING {filteredItems.length === 0 ? 0 : startIndex + 1}–
           {Math.min(startIndex + ITEMS_PER_PAGE, filteredItems.length)} OF {filteredItems.length} •
-          CLICK TO INSPECT
+          TAP TO INSPECT
         </span>
       </div>
 
-      {/* Paginated Gallery Grid (Strictly 6 Artworks Per Page) */}
+      {/* Paginated Gallery Grid: 2 Columns on Phones, 3 Columns on Desktop (Strictly 6 Per Page) */}
       <div
         id="gallery-cards-grid"
-        className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+        className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-3"
       >
         {pagedItems.map((item) => {
           const riskStyle = RISK_STYLES[item.riskTag]
@@ -212,10 +231,12 @@ export function CentralCommandSection({ onOpenLightbox }: CentralCommandSectionP
               className="group relative flex cursor-pointer flex-col border border-[#4A3D17] bg-[#12100A]/90 text-left backdrop-blur-[2px] transition-all hover:-translate-y-0.5 hover:border-[#EAB308] hover:shadow-[0_0_24px_rgba(234,179,8,0.18)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EAB308]"
             >
               {/* Top Specimen Strip */}
-              <div className="flex items-center justify-between border-b border-[#332A12] bg-[#0B0906] px-3 py-1.5 font-mono text-[10px]">
-                <span className="font-bold tracking-[0.14em] text-[#FACC15]">{item.code}</span>
-                <div className="flex items-center gap-1.5">
-                  <span className="border border-[#473B17] px-1.5 py-0.5 text-[#E6D69E] uppercase">
+              <div className="flex items-center justify-between gap-1 border-b border-[#332A12] bg-[#0B0906] px-2 py-1.5 font-mono text-[9px] sm:px-3 sm:text-[10px]">
+                <span className="truncate font-bold tracking-[0.1em] text-[#FACC15]">
+                  {item.code}
+                </span>
+                <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+                  <span className="hidden border border-[#473B17] px-1.5 py-0.5 text-[#E6D69E] uppercase sm:inline">
                     {item.category}
                   </span>
                   <span
@@ -239,14 +260,14 @@ export function CentralCommandSection({ onOpenLightbox }: CentralCommandSectionP
               </div>
 
               {/* Metadata Footer */}
-              <div className="flex-1 p-3.5">
-                <h3 className="font-display text-lg font-bold tracking-[0.06em] text-[#FEF08A] uppercase">
+              <div className="flex-1 p-2.5 sm:p-3.5">
+                <h3 className="line-clamp-2 font-display text-sm leading-snug font-bold tracking-[0.05em] text-[#FEF08A] uppercase sm:text-lg">
                   {item.title}
                 </h3>
-                <div className="mt-0.5 font-mono text-[10px] text-[#EAB308] uppercase">
-                  {item.medium}
+                <div className="mt-0.5 truncate font-mono text-[10px] text-[#EAB308] uppercase">
+                  {item.category}
                 </div>
-                <p className="mt-2 line-clamp-2 font-mono text-[11px] leading-relaxed text-[#C4B784]">
+                <p className="mt-1.5 hidden line-clamp-2 font-mono text-[11px] leading-relaxed text-[#C4B784] sm:block">
                   {item.description}
                 </p>
               </div>
@@ -255,10 +276,10 @@ export function CentralCommandSection({ onOpenLightbox }: CentralCommandSectionP
         })}
       </div>
 
-      {/* Lobotomy Corp Arrow Pagination Console (6 Artworks Per Page) */}
+      {/* Lobotomy Corp Arrow Pagination Console (Big 46px+ Touch Buttons with Game Arrows) */}
       <nav
         aria-label="Gallery Pagination"
-        className="mt-5 flex flex-wrap items-center justify-between gap-3 border-2 border-[#EAB308]/55 bg-[#110E07]/90 px-4 py-2.5 backdrop-blur-[2px]"
+        className="mt-5 flex items-center justify-between gap-2 border-2 border-[#EAB308]/55 bg-[#110E07]/90 px-3 py-2.5 backdrop-blur-[2px] sm:px-4"
       >
         {/* Previous Page Button with Extracted LobCorp Left Arrow Sprite */}
         <button
@@ -266,13 +287,13 @@ export function CentralCommandSection({ onOpenLightbox }: CentralCommandSectionP
           type="button"
           disabled={safePage <= 1}
           onClick={() => goToPage(safePage - 1)}
-          className="clip-chamfer-sm inline-flex cursor-pointer items-center gap-2 border border-[#EAB308]/75 bg-[#1B160B] px-3.5 py-1.5 font-mono text-xs font-bold tracking-[0.12em] text-[#FAF8A0] uppercase transition-all hover:border-[#FAF8A0] hover:bg-[#EAB308] hover:text-[#0A0A0A] disabled:cursor-not-allowed disabled:opacity-35"
+          className="clip-chamfer-sm inline-flex min-h-[46px] cursor-pointer items-center gap-2 border border-[#EAB308]/75 bg-[#1B160B] px-4 py-2 font-mono text-xs font-bold tracking-[0.12em] text-[#FAF8A0] uppercase transition-all hover:border-[#FAF8A0] hover:bg-[#EAB308] hover:text-[#0A0A0A] disabled:cursor-not-allowed disabled:opacity-35 sm:min-h-[40px]"
         >
           <img
             src={assetUrl(LOBCORP_ASSETS.ui.arrowLeft)}
             alt=""
             aria-hidden="true"
-            className="h-5 w-5 object-contain"
+            className="h-6 w-6 object-contain sm:h-5 sm:w-5"
           />
           <span>PREV</span>
         </button>
@@ -281,7 +302,7 @@ export function CentralCommandSection({ onOpenLightbox }: CentralCommandSectionP
         <div className="flex items-center gap-3">
           <span
             id="gallery-page-indicator"
-            className="border border-[#EAB308]/65 bg-[#090805] px-3 py-1 font-display text-lg font-bold tracking-[0.16em] text-[#FEF08A]"
+            className="border border-[#EAB308]/65 bg-[#090805] px-3 py-1.5 font-display text-lg font-bold tracking-[0.16em] text-[#FEF08A]"
           >
             {String(safePage).padStart(2, '0')} / {String(totalPages).padStart(2, '0')}
           </span>
@@ -298,7 +319,7 @@ export function CentralCommandSection({ onOpenLightbox }: CentralCommandSectionP
                     onClick={() => goToPage(pageNum)}
                     aria-label={`Go to page ${pageNum}`}
                     aria-current={isCurrent ? 'page' : undefined}
-                    className={`h-7 min-w-7 cursor-pointer border px-1.5 font-mono text-[11px] font-bold transition-colors ${
+                    className={`h-8 min-w-8 cursor-pointer border px-1.5 font-mono text-[11px] font-bold transition-colors ${
                       isCurrent
                         ? 'border-[#FAF8A0] bg-[#EAB308] text-[#0A0A0A]'
                         : 'border-[#473B17] bg-[#161209] text-[#C8B268] hover:border-[#EAB308] hover:text-[#FAF8A0]'
@@ -318,14 +339,14 @@ export function CentralCommandSection({ onOpenLightbox }: CentralCommandSectionP
           type="button"
           disabled={safePage >= totalPages}
           onClick={() => goToPage(safePage + 1)}
-          className="clip-chamfer-sm inline-flex cursor-pointer items-center gap-2 border border-[#EAB308]/75 bg-[#1B160B] px-3.5 py-1.5 font-mono text-xs font-bold tracking-[0.12em] text-[#FAF8A0] uppercase transition-all hover:border-[#FAF8A0] hover:bg-[#EAB308] hover:text-[#0A0A0A] disabled:cursor-not-allowed disabled:opacity-35"
+          className="clip-chamfer-sm inline-flex min-h-[46px] cursor-pointer items-center gap-2 border border-[#EAB308]/75 bg-[#1B160B] px-4 py-2 font-mono text-xs font-bold tracking-[0.12em] text-[#FAF8A0] uppercase transition-all hover:border-[#FAF8A0] hover:bg-[#EAB308] hover:text-[#0A0A0A] disabled:cursor-not-allowed disabled:opacity-35 sm:min-h-[40px]"
         >
           <span>NEXT</span>
           <img
             src={assetUrl(LOBCORP_ASSETS.ui.arrowRight)}
             alt=""
             aria-hidden="true"
-            className="h-5 w-5 object-contain"
+            className="h-6 w-6 object-contain sm:h-5 sm:w-5"
           />
         </button>
       </nav>

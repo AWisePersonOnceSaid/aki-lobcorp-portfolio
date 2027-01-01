@@ -19,6 +19,7 @@ import { assetUrl } from '../utils/assetUrl'
  */
 export function LoadingScreen() {
   const {
+    viewport,
     instantView,
     soundMuted,
     bgmVolume,
@@ -34,10 +35,183 @@ export function LoadingScreen() {
   const [optionsOpen, setOptionsOpen] = useState(false)
   const artistName = portfolioData.profile.artistName || 'Aki Sato'
   const animClass = (cls: string) => (instantView ? '' : cls)
+  const isPhoneVertical = viewport.width < 768
+
+  if (isPhoneVertical) {
+    return (
+      <section
+        id="facility-loading-screen"
+        data-title-layout="mobile-vertical"
+        aria-label="Lobotomy Corporation Mobile Title Screen"
+        className="relative flex min-h-[100dvh] w-full flex-col justify-between overflow-x-hidden bg-[#000000] select-none"
+      >
+        {/* Top Black Sector with Real City Skyline + Crescent Moon */}
+        <div className="relative flex flex-1 flex-col justify-between overflow-hidden px-5 pt-4 pb-8">
+          {/* Top-right real cropped teal sky, Project Moon City skyline & moon */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-0 right-0 h-[230px] w-[78%] max-w-[330px]"
+          >
+            <img
+              src={assetUrl(LOBCORP_ASSETS.title.sky)}
+              alt=""
+              draggable={false}
+              className="absolute inset-0 z-10 h-full w-full object-fill"
+            />
+            <img
+              id="title-city-skyline"
+              src={assetUrl(LOBCORP_ASSETS.title.city)}
+              alt=""
+              draggable={false}
+              className="absolute inset-0 z-15 h-full w-full object-fill"
+            />
+            <img
+              src={assetUrl(LOBCORP_ASSETS.title.moon)}
+              alt=""
+              draggable={false}
+              className="absolute top-3 right-3 z-25 h-9 w-auto object-contain"
+            />
+          </div>
+
+          {/* Top-left version string */}
+          <div className="relative z-30 font-mono text-xs tracking-[0.08em] text-[#459994]">
+            1.0.2.13f1
+          </div>
+
+          {/* Un-squished Brain-L Logo + Artist Title Block */}
+          <div id="title-logo-lockup" className="relative z-30 mt-28 pt-4">
+            <div className="flex items-end gap-3.5">
+              <img
+                src={assetUrl(LOBCORP_ASSETS.title.logo)}
+                alt="Lobotomy Corporation Emblem"
+                draggable={false}
+                className="h-20 w-auto shrink-0 object-contain"
+              />
+              <div className="min-w-0 leading-none">
+                <h1 className="font-display text-5xl leading-[0.88] font-bold tracking-[0.04em] text-[#FAF8A0] uppercase">
+                  {artistName}
+                </h1>
+                <div className="mt-1.5 font-display text-sm leading-tight font-bold tracking-[0.14em] text-[#E62735] uppercase">
+                  FACE THE FEAR, BUILD THE FUTURE
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Lower Pale-Yellow Slanted Wedge with Large 48px+ Stacked Menu Buttons */}
+        <div
+          className="relative z-20 bg-[#FEFEA0] px-6 pt-12 pb-6 text-[#171712]"
+          style={{ clipPath: 'polygon(0 28px, 100% 0, 100% 100%, 0 100%)' }}
+        >
+          <nav
+            aria-label="Title Screen Menu"
+            className="mx-auto flex w-full max-w-sm flex-col gap-3"
+          >
+            <button
+              id="start-day-button"
+              type="button"
+              onClick={startDay}
+              className="clip-chamfer-sm flex min-h-[52px] w-full cursor-pointer items-center justify-center border-2 border-[#171712] bg-[#171712] px-5 py-3 font-display text-2xl font-bold tracking-[0.1em] text-[#FAF8A0] uppercase transition-colors active:bg-[#C81B29]"
+            >
+              ENTER FACILITY
+            </button>
+
+            <button
+              id="plain-portfolio-button"
+              type="button"
+              onClick={enterPlainPortfolio}
+              className="clip-chamfer-sm flex min-h-[48px] w-full cursor-pointer items-center justify-center border-2 border-[#171712] bg-transparent px-5 py-2.5 font-display text-xl font-bold tracking-[0.08em] text-[#171712] uppercase transition-colors hover:bg-[#171712]/10"
+            >
+              PLAIN PORTFOLIO
+            </button>
+
+            <button
+              id="title-options-button"
+              type="button"
+              onClick={() => {
+                playSfx('click')
+                setOptionsOpen((prev) => !prev)
+              }}
+              aria-expanded={optionsOpen}
+              className={`clip-chamfer-sm flex min-h-[46px] w-full cursor-pointer items-center justify-center border-2 px-5 py-2 font-display text-lg font-bold tracking-[0.08em] uppercase transition-colors ${
+                optionsOpen
+                  ? 'border-[#C81B29] bg-[#C81B29] text-[#FAF8A0]'
+                  : 'border-[#171712]/60 bg-transparent text-[#171712]'
+              }`}
+            >
+              OPTIONS
+            </button>
+          </nav>
+
+          {/* Inline Mobile Options Drawer */}
+          {optionsOpen && (
+            <div
+              id="title-options-panel"
+              className="mx-auto mt-4 w-full max-w-sm border-2 border-[#171712] bg-[#0B0B09] p-4 text-[#FAF8A0] shadow-xl"
+            >
+              <div className="mb-3 flex items-center justify-between border-b border-[#2E2E24] pb-2 font-mono text-xs font-bold tracking-[0.14em] text-[#A9A86D] uppercase">
+                <span>OPTIONS // AUDIO &amp; DISPLAY</span>
+                <button
+                  type="button"
+                  onClick={() => setOptionsOpen(false)}
+                  aria-label="Close options"
+                  className="flex h-8 w-8 cursor-pointer items-center justify-center text-[#A9A86D] hover:text-[#FAF8A0]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="space-y-3 font-mono text-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs text-[#DEDBA2] uppercase">FACILITY AUDIO</span>
+                  <button
+                    type="button"
+                    onClick={toggleSoundMuted}
+                    className={`inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 border px-3 py-1.5 text-xs font-bold uppercase ${
+                      soundMuted
+                        ? 'border-[#E63946] bg-[#E63946]/15 text-[#E63946]'
+                        : 'border-[#35C97B] bg-[#35C97B]/15 text-[#35C97B]'
+                    }`}
+                  >
+                    {soundMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+                    {soundMuted ? 'MUTED' : 'ENABLED'}
+                  </button>
+                </div>
+                <div className="flex items-center justify-between gap-2 border-t border-[#26261E] pt-3">
+                  <span className="text-xs text-[#DEDBA2] uppercase">SKIP ANIMATIONS</span>
+                  <button
+                    type="button"
+                    onClick={toggleInstantView}
+                    className={`inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 border px-3 py-1.5 text-xs font-bold uppercase ${
+                      instantView
+                        ? 'border-[#FAF8A0] bg-[#FAF8A0] text-[#0A0A0A]'
+                        : 'border-[#5C5B44] bg-[#161612] text-[#A9A86D]'
+                    }`}
+                  >
+                    <Zap className="h-3.5 w-3.5" />
+                    {instantView ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Compact Story & Codex Footer Row */}
+          <div className="mx-auto mt-5 flex w-full max-w-sm items-center justify-between border-t border-[#171712]/25 pt-3 font-mono text-xs font-bold text-[#171712]/80 uppercase">
+            <span>PORTRAIT TERMINAL</span>
+            <Link to="/admin" className="underline underline-offset-4 hover:text-[#C81B29]">
+              CODEX // ADMIN
+            </Link>
+          </div>
+        </div>
+      </section>
+    )
+  }
 
   return (
     <section
       id="facility-loading-screen"
+      data-title-layout="desktop-og"
       aria-label="Lobotomy Corporation Title Screen"
       className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-[#000000] select-none"
     >

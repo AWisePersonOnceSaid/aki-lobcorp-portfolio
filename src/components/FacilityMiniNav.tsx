@@ -114,12 +114,12 @@ export function FacilityMiniNav({ activeDepartment, onJump }: FacilityMiniNavPro
       aria-label="Sephirot 3-Layer Facility Navigation"
       className="fixed inset-x-0 top-14 z-30 border-b border-[#333328] bg-[#0D0D0B]/95 backdrop-blur-xs"
     >
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-1.5 sm:px-6">
-        <div className="flex flex-1 items-center gap-1 overflow-x-auto no-scrollbar">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2 sm:px-6 sm:py-1.5">
+        <div className="no-scrollbar flex flex-1 items-center gap-1.5 overflow-x-auto sm:gap-1">
           {LAYER_GROUPS.map((group, gIdx) => (
-            <div key={group.layer} className="flex shrink-0 items-center gap-1">
+            <div key={group.layer} className="flex shrink-0 items-center gap-1.5 sm:gap-1">
               {gIdx > 0 && (
-                <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-[#3A3A2E]" />
+                <span aria-hidden="true" className="mx-0.5 h-5 w-px shrink-0 bg-[#3A3A2E] sm:h-4" />
               )}
               <span
                 className="hidden font-mono text-[9px] font-bold tracking-[0.12em] uppercase 2xl:inline"
@@ -139,7 +139,7 @@ export function FacilityMiniNav({ activeDepartment, onJump }: FacilityMiniNavPro
                       playSfx('click')
                       onJump(dept.id)
                     }}
-                    className={`clip-chamfer-sm inline-flex shrink-0 cursor-pointer items-center gap-1 border px-1.5 py-1 font-mono text-[10px] font-semibold tracking-[0.04em] uppercase transition-colors xl:px-2 ${
+                    className={`clip-chamfer-sm inline-flex min-h-[40px] shrink-0 cursor-pointer items-center gap-1.5 border px-3 py-1.5 font-mono text-xs font-semibold tracking-[0.04em] uppercase transition-colors sm:min-h-0 sm:gap-1 sm:px-1.5 sm:py-1 sm:text-[10px] xl:px-2 ${
                       isActive
                         ? 'text-[#0A0A0A]'
                         : 'border-[#333328] bg-[#141411] text-[#C8C794] hover:border-[#6C6B4E] hover:text-[#F4F39E]'
@@ -154,7 +154,7 @@ export function FacilityMiniNav({ activeDepartment, onJump }: FacilityMiniNavPro
                     }
                   >
                     <span
-                      className="inline-block h-1.5 w-1.5 shrink-0"
+                      className="inline-block h-2 w-2 shrink-0 sm:h-1.5 sm:w-1.5"
                       style={{
                         backgroundColor: isActive ? '#0A0A0A' : dept.accent,
                       }}
@@ -162,7 +162,7 @@ export function FacilityMiniNav({ activeDepartment, onJump }: FacilityMiniNavPro
                     <span className="hidden xl:inline">{dept.sephirah}</span>
                     <span
                       className={
-                        isActive ? 'font-bold text-[#0A0A0A]/85' : 'text-[#9A9975]'
+                        isActive ? 'font-bold text-[#0A0A0A]/85' : 'text-[#D6D4A6] sm:text-[#9A9975]'
                       }
                     >
                       <span className="hidden xl:inline">· </span>

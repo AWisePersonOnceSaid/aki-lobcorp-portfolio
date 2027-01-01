@@ -8,6 +8,7 @@ import {
   Play,
   Repeat,
   RotateCcw,
+  Sliders,
   Sparkles,
   Square,
   Trash2,
@@ -15,15 +16,18 @@ import {
 } from 'lucide-react'
 import {
   DEFAULT_LAVERNE_RIG,
+  SOFT_MESH_SPECS,
   type LaverneEyeVariant,
   type LaverneMouthVariant,
   type LavernePartId,
+  type RigPoseMap,
+  type SoftMeshSpec,
 } from '../../../data/laverneRig'
 import {
   LAVERNE_CLIP_META,
   applyRigOverrides,
+  createBaseAnimationClip,
   createBlankClip,
-  createStarterClip,
   deleteLaverneAnimation,
   evaluateAnimationClip,
   makeKeyframeId,
@@ -38,8 +42,20 @@ import {
   type SpriteKeyframe,
 } from '../../../lib/laverneAnimator'
 import { AnimatorHierarchyPanel, type ActiveBoneValues } from './AnimatorHierarchyPanel'
+import { AnimatorRigSetupPanel } from './AnimatorRigSetupPanel'
 import { AnimatorStageViewport, type AnimatorTool } from './AnimatorStageViewport'
 import { AnimatorTimelinePanel, type SelectedKeyframeRef } from './AnimatorTimelinePanel'
+
+type StudioMode = 'animate' | 'rig'
+
+function cloneDefaultMeshSpecs(): Record<SoftMeshSpec['id'], SoftMeshSpec> {
+  return {
+    back_hair: { ...SOFT_MESH_SPECS.back_hair, bbox: { ...SOFT_MESH_SPECS.back_hair.bbox } },
+    front_hair: { ...SOFT_MESH_SPECS.front_hair, bbox: { ...SOFT_MESH_SPECS.front_hair.bbox } },
+    cloak_l: { ...SOFT_MESH_SPECS.cloak_l, bbox: { ...SOFT_MESH_SPECS.cloak_l.bbox } },
+    cloak_r: { ...SOFT_MESH_SPECS.cloak_r, bbox: { ...SOFT_MESH_SPECS.cloak_r.bbox } },
+  }
+}
 
 interface AdminAnimatorTabProps {
   savedClips: LaverneAnimationMap
@@ -56,6 +72,7 @@ export function AdminAnimatorTab({
   onClipDeleted,
   onToast,
 }: AdminAnimatorTabProps) {
+  const [studioMode, setStudioMode] = useState<StudioMode>('animate')
   const [selectedClipName, setSelectedClipName] = useState<LaverneClipName>('dance')
   const [drafts, setDrafts] = useState<LaverneAnimationMap>(() => ({ ...savedClips }))
   const [dirtyMap, setDirtyMap] = useState<Partial<Record<LaverneClipName, boolean>>>({})
@@ -67,6 +84,12 @@ export function AdminAnimatorTab({
     | { kind: 'sprite'; data: Omit<SpriteKeyframe, 'id' | 'timeMs'> }
     | null
   >(null)
+
+  const [softMeshSpecs, setSoftMeshSpecs] = useState<Record<SoftMeshSpec['id'], SoftMeshSpec>>(() =>
+    cloneDefaultMeshSpecs(),
+  )
+  const [selectedMeshId, setSelectedMeshId] = useState<SoftMeshSpec['id']>('back_hair')
+  const [showMeshOverlay, setShowMeshOverlay] = useState<boolean>(false)
 
   const [currentTimeMs, setCurrentTimeMs] = useState<number>(0)
   const [playing, setPlaying] = useState<boolean>(false)
@@ -81,12 +104,26 @@ export function AdminAnimatorTab({
 
   const importInputRef = useRef<HTMLInputElement | null>(null)
 
+  // Cache sampled base animations per clip so switching unsaved tabs always pre-loads real built-in keyframes!
+  const baseClipCache = useMemo<Record<LaverneClipName, LaverneAnimationClip>>(
+    () => ({
+      idle: createBaseAnimationClip('idle'),
+      walk: createBaseAnimationClip('walk'),
+      dance: createBaseAnimationClip('dance'),
+      talk1: createBaseAnimationClip('talk1'),
+      talk2: createBaseAnimationClip('talk2'),
+      work: createBaseAnimationClip('work'),
+      suppress: createBaseAnimationClip('suppress'),
+    }),
+    [],
+  )
+
   const clip: LaverneAnimationClip = useMemo(() => {
     if (dirtyMap[selectedClipName] && drafts[selectedClipName]) {
       return drafts[selectedClipName]!
     }
-    return savedClips[selectedClipName] ?? drafts[selectedClipName] ?? createStarterClip(selectedClipName)
-  }, [dirtyMap, drafts, savedClips, selectedClipName])
+    return savedClips[selectedClipName] ?? drafts[selectedClipName] ?? baseClipCache[selectedClipName]
+  }, [dirtyMap, drafts, savedClips, selectedClipName, baseClipCache])
 
   const isSavedInDb = Boolean(savedClips[selectedClipName])
   const isDirty = Boolean(dirtyMap[selectedClipName])
@@ -97,7 +134,7 @@ export function AdminAnimatorTab({
         const current =
           prev[selectedClipName] ??
           savedClips[selectedClipName] ??
-          createStarterClip(selectedClipName)
+          baseClipCache[selectedClipName]
         return {
           ...prev,
           [selectedClipName]: updater(current),
@@ -105,7 +142,7 @@ export function AdminAnimatorTab({
       })
       setDirtyMap((prev) => ({ ...prev, [selectedClipName]: true }))
     },
-    [selectedClipName, savedClips],
+    [selectedClipName, savedClips, baseClipCache],
   )
 
   // Playback loop via requestAnimationFrame
@@ -617,8 +654,66 @@ export function AdminAnimatorTab({
     onToast('success', `Set duration to ${nextDur}ms (${beats} beats @ ${safeBpm} BPM).`)
   }
 
+  // Base pose (zero animation offsets, keeping rig_overrides base scale) for Rig Setup mode
+  const rigBasePose = useMemo<RigPoseMap>(() => {
+    const out: RigPoseMap = {}
+    for (const part of DEFAULT_LAVERNE_RIG) {
+      const ov = clip.rig_overrides[part.id]
+      if (ov && (ov.scaleX !== undefined || ov.scaleY !== undefined)) {
+        out[part.id] = { scaleX: ov.scaleX ?? 1, scaleY: ov.scaleY ?? 1 }
+      }
+    }
+    return out
+  }, [clip.rig_overrides])
+
   return (
     <div id="admin-animator-studio" className="space-y-3">
+      {/* ================================================================
+          STUDIO MODE SWITCHER: [ ANIMATE (KEYFRAMES & GRAPHS) ] <-> [ RIG SETUP / BASE POSE ]
+         ================================================================ */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-2 border-[#3E3E30] bg-[#12120E] px-3 py-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            id="animator-studio-mode-animate"
+            type="button"
+            onClick={() => setStudioMode('animate')}
+            className={`clip-chamfer-sm inline-flex cursor-pointer items-center gap-1.5 border px-3.5 py-2 font-display text-xs font-bold tracking-[0.12em] uppercase transition-colors ${
+              studioMode === 'animate'
+                ? 'border-[#F4F39E] bg-[#F4F39E] text-[#0A0A0A]'
+                : 'border-[#3A3A2D] bg-[#0B0B09] text-[#C8C794] hover:border-[#F4F39E]/70'
+            }`}
+          >
+            <Film className="h-3.5 w-3.5" />
+            <span>ANIMATE (KEYFRAMES &amp; GRAPHS)</span>
+          </button>
+
+          <button
+            id="animator-studio-mode-rig"
+            type="button"
+            onClick={() => {
+              setPlaying(false)
+              setStudioMode('rig')
+            }}
+            className={`clip-chamfer-sm inline-flex cursor-pointer items-center gap-1.5 border px-3.5 py-2 font-display text-xs font-bold tracking-[0.12em] uppercase transition-colors ${
+              studioMode === 'rig'
+                ? 'border-[#1EF232] bg-[#1EF232] text-[#0A0A0A]'
+                : 'border-[#3A3A2D] bg-[#0B0B09] text-[#C8C794] hover:border-[#1EF232]/70'
+            }`}
+          >
+            <Sliders className="h-3.5 w-3.5" />
+            <span>RIG SETUP / BASE POSE</span>
+          </button>
+        </div>
+
+        <span className="font-mono text-[10px] tracking-[0.1em] text-[#8E8D63] uppercase">
+          {studioMode === 'rig'
+            ? 'CALIBRATE BASE OFFSETS, PIVOTS, PARENTING, SCALE, Z-INDEX & SOFT-MESH PHYSICS'
+            : isSavedInDb
+              ? `EDITING SAVED SUPABASE CLIP (${selectedClipName.toUpperCase()})`
+              : `PRE-LOADED FROM BASE ${selectedClipName.toUpperCase()} ANIMATION — READY TO TWEAK`}
+        </span>
+      </div>
+
       {/* ================================================================
           TOP TRANSPORT & CLIP CONTROL BAR
          ================================================================ */}
@@ -690,7 +785,7 @@ export function AdminAnimatorTab({
                 className="inline-flex cursor-pointer items-center gap-1 border border-[#5B2328] bg-[#1D0D0F] px-2.5 py-1.5 font-mono text-[10px] font-bold text-[#FF8A93] uppercase hover:bg-[#E63946] hover:text-[#0A0A0A] disabled:opacity-50"
               >
                 <Trash2 className="h-3 w-3" />
-                Revert Built-in
+                Delete Live Override
               </button>
             )}
 
@@ -727,7 +822,10 @@ export function AdminAnimatorTab({
             <button
               id="animator-play-pause-btn"
               type="button"
-              onClick={() => setPlaying((p) => !p)}
+              onClick={() => {
+                if (studioMode === 'rig') setStudioMode('animate')
+                setPlaying((p) => !p)
+              }}
               className={`inline-flex cursor-pointer items-center gap-1.5 border px-3 py-1 font-bold uppercase ${
                 playing
                   ? 'border-[#E63946] bg-[#E63946] text-[#0A0A0A]'
@@ -802,7 +900,7 @@ export function AdminAnimatorTab({
             </div>
           </div>
 
-          {/* BPM Helper & Starter Templates */}
+          {/* BPM Helper & Reset to Base Animation */}
           <div className="flex flex-wrap items-center gap-1.5">
             <div className="inline-flex items-center gap-1 border border-[#333328] bg-[#0B0B09] px-2 py-0.5">
               <span className="text-[9px] text-[#8E8D63] uppercase">BPM</span>
@@ -831,19 +929,26 @@ export function AdminAnimatorTab({
             </div>
 
             <button
+              id="animator-reset-base-btn"
               type="button"
               onClick={() => {
                 setPlaying(false)
-                setDrafts((prev) => ({ ...prev, [selectedClipName]: createStarterClip(selectedClipName) }))
+                setDrafts((prev) => ({
+                  ...prev,
+                  [selectedClipName]: createBaseAnimationClip(selectedClipName),
+                }))
                 setDirtyMap((prev) => ({ ...prev, [selectedClipName]: true }))
                 setCurrentTimeMs(0)
                 setSelectedKeyframe(null)
-                onToast('success', `Loaded starter keyframes for ${selectedClipName.toUpperCase()}.`)
+                onToast(
+                  'success',
+                  `Reset "${selectedClipName.toUpperCase()}" to base built-in animation keyframes.`,
+                )
               }}
-              className="inline-flex cursor-pointer items-center gap-1 border border-[#F4A236]/50 bg-[#1B150B] px-2 py-1 text-[9px] font-bold text-[#F4A236] uppercase hover:bg-[#F4A236] hover:text-[#0A0A0A]"
+              className="inline-flex cursor-pointer items-center gap-1 border border-[#F4A236]/65 bg-[#1B150B] px-2.5 py-1 text-[9px] font-bold text-[#F4A236] uppercase hover:bg-[#F4A236] hover:text-[#0A0A0A]"
             >
               <Sparkles className="h-3 w-3" />
-              Load Starter
+              Reset to Base Animation
             </button>
 
             <button
@@ -858,54 +963,102 @@ export function AdminAnimatorTab({
               className="inline-flex cursor-pointer items-center gap-1 border border-[#333328] bg-[#141410] px-2 py-1 text-[9px] text-[#A9A86D] uppercase hover:border-[#E63946] hover:text-[#FF8A93]"
             >
               <RotateCcw className="h-3 w-3" />
-              Clear Clip
+              Blank Clip
             </button>
           </div>
         </div>
       </div>
 
       {/* ================================================================
-          MAIN WORKSPACE: LEFT HIERARCHY & INSPECTOR + CENTER 2D STAGE
+          MAIN WORKSPACE: LEFT HIERARCHY / RIG SETUP + CENTER 2D STAGE
          ================================================================ */}
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[330px_minmax(0,1fr)]">
-        <AnimatorHierarchyPanel
-          clip={clip}
-          resolvedParts={resolvedParts}
-          selectedBoneId={selectedBoneId}
-          activeValues={activeBoneValues}
-          activeEye={activeEye}
-          activeMouth={activeMouth}
-          autoKey={autoKey}
-          onToggleAutoKey={() => setAutoKey((v) => !v)}
-          onSelectBone={setSelectedBoneId}
-          onChangeRigOverride={handleChangeRigOverride}
-          onResetBoneRigOverride={handleResetBoneRigOverride}
-          onChangeTransformField={handleChangeTransformField}
-          onKeySelectedBone={() => upsertBoneKeyframe(selectedBoneId, {})}
-          onChangeSpriteSwap={handleChangeSpriteSwap}
-          onActivatePivotTool={() => setTool('pivot')}
-        />
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[340px_minmax(0,1fr)]">
+        {studioMode === 'rig' ? (
+          <AnimatorRigSetupPanel
+            clip={clip}
+            resolvedParts={resolvedParts}
+            selectedBoneId={selectedBoneId}
+            softMeshSpecs={softMeshSpecs}
+            selectedMeshId={selectedMeshId}
+            showMeshOverlay={showMeshOverlay}
+            onSelectBone={setSelectedBoneId}
+            onSelectMesh={setSelectedMeshId}
+            onToggleMeshOverlay={() => setShowMeshOverlay((v) => !v)}
+            onChangeRigOverride={handleChangeRigOverride}
+            onResetBoneRigOverride={handleResetBoneRigOverride}
+            onResetAllRigOverrides={() => {
+              updateCurrentClip((prev) => ({ ...prev, rig_overrides: {} }))
+              onToast('success', 'Reset all base rig overrides to defaults.')
+            }}
+            onUpdateMesh={(id, patch) => {
+              setSoftMeshSpecs((prev) => ({
+                ...prev,
+                [id]: { ...prev[id], ...patch },
+              }))
+            }}
+            onResetMesh={(id) => {
+              setSoftMeshSpecs((prev) => ({
+                ...prev,
+                [id]: { ...SOFT_MESH_SPECS[id], bbox: { ...SOFT_MESH_SPECS[id].bbox } },
+              }))
+            }}
+            onResetAllMeshes={() => setSoftMeshSpecs(cloneDefaultMeshSpecs())}
+            onActivatePivotTool={() => setTool('pivot')}
+          />
+        ) : (
+          <AnimatorHierarchyPanel
+            clip={clip}
+            resolvedParts={resolvedParts}
+            selectedBoneId={selectedBoneId}
+            activeValues={activeBoneValues}
+            activeEye={activeEye}
+            activeMouth={activeMouth}
+            autoKey={autoKey}
+            onToggleAutoKey={() => setAutoKey((v) => !v)}
+            onSelectBone={setSelectedBoneId}
+            onChangeRigOverride={handleChangeRigOverride}
+            onResetBoneRigOverride={handleResetBoneRigOverride}
+            onChangeTransformField={handleChangeTransformField}
+            onKeySelectedBone={() => upsertBoneKeyframe(selectedBoneId, {})}
+            onChangeSpriteSwap={handleChangeSpriteSwap}
+            onActivatePivotTool={() => setTool('pivot')}
+          />
+        )}
 
         <AnimatorStageViewport
           resolvedParts={resolvedParts}
-          pose={evaluated.pose}
-          zOverrides={evaluated.zOverrides}
-          eye={activeEye}
-          mouth={activeMouth}
+          pose={studioMode === 'rig' ? rigBasePose : evaluated.pose}
+          zOverrides={studioMode === 'rig' ? {} : evaluated.zOverrides}
+          eye={studioMode === 'rig' ? 'open' : activeEye}
+          mouth={studioMode === 'rig' ? 'closed' : activeMouth}
           selectedBoneId={selectedBoneId}
           tool={tool}
           mirrored={mirrored}
-          onionSkin={onionSkin}
+          onionSkin={studioMode === 'animate' && onionSkin}
           onionPosePrev={onionPosePrev}
           onionPoseNext={onionPoseNext}
+          showMeshOverlay={showMeshOverlay}
+          softMeshSpecs={softMeshSpecs}
+          selectedMeshId={selectedMeshId}
+          onToggleMeshOverlay={() => setShowMeshOverlay((v) => !v)}
           onChangeTool={setTool}
           onToggleMirrored={() => setMirrored((m) => !m)}
           onToggleOnionSkin={() => setOnionSkin((o) => !o)}
           onSelectBone={setSelectedBoneId}
-          onDragRotate={(boneId, nextRot) => upsertBoneKeyframe(boneId, { rot: nextRot })}
-          onDragMove={(boneId, nextTx, nextTy) =>
+          onDragRotate={(boneId, nextRot) => {
+            if (studioMode === 'rig') {
+              onToast('error', 'Switch to ANIMATE mode to keyframe bone rotation.')
+              return
+            }
+            upsertBoneKeyframe(boneId, { rot: nextRot })
+          }}
+          onDragMove={(boneId, nextTx, nextTy) => {
+            if (studioMode === 'rig') {
+              handleChangeRigOverride(boneId, { x: Math.round(nextTx), y: Math.round(nextTy) })
+              return
+            }
             upsertBoneKeyframe(boneId, { tx: nextTx, ty: nextTy })
-          }
+          }}
           onDragPivot={(boneId, nextPivotX, nextPivotY) =>
             handleChangeRigOverride(boneId, { pivotX: nextPivotX, pivotY: nextPivotY })
           }
@@ -914,28 +1067,45 @@ export function AdminAnimatorTab({
 
       {/* ================================================================
           BOTTOM PANEL: DOPESHEET TIMELINE & CUBIC BEZIER GRAPH EDITOR
+          (Visible in Animate mode; quick-return hint in Rig Setup mode)
          ================================================================ */}
-      <AnimatorTimelinePanel
-        clip={clip}
-        currentTimeMs={currentTimeMs}
-        selectedBoneId={selectedBoneId}
-        selectedKeyframe={selectedKeyframe}
-        hasClipboard={Boolean(clipboard)}
-        onSeekMs={(ms) => {
-          setPlaying(false)
-          setCurrentTimeMs(ms)
-        }}
-        onSelectBone={setSelectedBoneId}
-        onSelectKeyframe={setSelectedKeyframe}
-        onAddBoneKeyframe={(boneId) => upsertBoneKeyframe(boneId, {})}
-        onKeyAllBones={handleKeyAllBones}
-        onMoveBoneKeyframe={handleMoveBoneKeyframe}
-        onMoveSpriteKeyframe={handleMoveSpriteKeyframe}
-        onCopyKeyframe={handleCopyKeyframe}
-        onPasteKeyframe={handlePasteKeyframe}
-        onDeleteSelectedKeyframe={handleDeleteSelectedKeyframe}
-        onChangeKeyframeCurve={handleChangeKeyframeCurve}
-      />
+      {studioMode === 'animate' ? (
+        <AnimatorTimelinePanel
+          clip={clip}
+          currentTimeMs={currentTimeMs}
+          selectedBoneId={selectedBoneId}
+          selectedKeyframe={selectedKeyframe}
+          hasClipboard={Boolean(clipboard)}
+          onSeekMs={(ms) => {
+            setPlaying(false)
+            setCurrentTimeMs(ms)
+          }}
+          onSelectBone={setSelectedBoneId}
+          onSelectKeyframe={setSelectedKeyframe}
+          onAddBoneKeyframe={(boneId) => upsertBoneKeyframe(boneId, {})}
+          onKeyAllBones={handleKeyAllBones}
+          onMoveBoneKeyframe={handleMoveBoneKeyframe}
+          onMoveSpriteKeyframe={handleMoveSpriteKeyframe}
+          onCopyKeyframe={handleCopyKeyframe}
+          onPasteKeyframe={handlePasteKeyframe}
+          onDeleteSelectedKeyframe={handleDeleteSelectedKeyframe}
+          onChangeKeyframeCurve={handleChangeKeyframeCurve}
+        />
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2 border border-[#2A3A2C] bg-[#0D130E] px-4 py-3 font-mono text-xs text-[#A9A86D]">
+          <span>
+            RIG SETUP MODE: Any parent, pivot, offset, scale, or z-index adjustments save with your
+            clip into <code className="text-[#1EF232]">laverne_animations.rig_overrides</code>.
+          </span>
+          <button
+            type="button"
+            onClick={() => setStudioMode('animate')}
+            className="clip-chamfer-sm cursor-pointer bg-[#F4F39E] px-3 py-1.5 font-display text-xs font-bold tracking-[0.1em] text-[#0A0A0A] uppercase hover:bg-[#1EF232]"
+          >
+            Back to Timeline &amp; Curves →
+          </button>
+        </div>
+      )}
     </div>
   )
 }

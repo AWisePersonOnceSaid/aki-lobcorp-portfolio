@@ -110,12 +110,11 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
   const [activeOrdeal, setActiveOrdeal] = useState<ActiveOrdeal | null>(null)
   const [activeDialogue, setActiveDialogue] = useState<ActiveDialogue | null>(null)
   const [laverneCommand, setLaverneCommand] = useState<LaverneCommand | null>(null)
-  const [hasAutoOrdealFired, setHasAutoOrdealFired] = useState<boolean>(false)
+  const hasAutoOrdealFired = false
 
   const bannerTimerRef = useRef<number | null>(null)
   const suppressTimerRef = useRef<number | null>(null)
   const clearSuppressedTimerRef = useRef<number | null>(null)
-  const hasAutoOrdealFiredRef = useRef<boolean>(false)
   const activeOrdealRef = useRef<ActiveOrdeal | null>(null)
   const lastOrdealTypeRef = useRef<DawnOrdealType | null>(null)
   const soundMutedRef = useRef<boolean>(soundMuted)
@@ -474,20 +473,19 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
 
   const triggerOrdeal = useCallback(
     (source: 'auto' | 'manual' = 'manual') => {
-      // Plain Portfolio Mode completely disables Ordeals
-      if (plainModeRef.current) {
+      // Ordeals are strictly manual-only (triggered exclusively from Chesed's Welfare Team)
+      if (source === 'auto') {
+        return
+      }
+
+      // Plain Portfolio Mode and mobile phones completely disable Ordeals
+      if (plainModeRef.current || !deviceState.supportsLaverne) {
         return
       }
 
       // STRICT LOCK: Never allow overlapping Ordeals while one is active or finishing suppression
       if (activeOrdealRef.current !== null) {
         return
-      }
-
-      if (source === 'auto') {
-        if (instantView || hasAutoOrdealFiredRef.current) return
-        hasAutoOrdealFiredRef.current = true
-        setHasAutoOrdealFired(true)
       }
 
       clearOrdealTimers()
@@ -536,7 +534,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
         suppressOrdeal()
       }, ORDEAL_AUTO_SUPPRESS_MS)
     },
-    [clearOrdealTimers, instantView, suppressOrdeal],
+    [clearOrdealTimers, deviceState.supportsLaverne, suppressOrdeal],
   )
 
   const value = useMemo<FacilityContextValue>(

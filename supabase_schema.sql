@@ -37,6 +37,9 @@ alter table public.site_settings
     {"slot":3,"label":"Slot 3","status":"OPEN","note":"Available — DM on Discord!"}
   ]'::jsonb;
 
+alter table public.site_settings
+  add column if not exists gallery_categories jsonb not null default '["Chibi", "Sketches", "Animation", "3D"]'::jsonb;
+
 -- Commission pricing tiers (ZAYIN / TETH / HE / WAW / ALEPH Containment Units)
 create table if not exists public.pricing_tiers (
   id text primary key default gen_random_uuid()::text,
@@ -58,7 +61,7 @@ alter table public.pricing_tiers
 create table if not exists public.artworks (
   id text primary key default gen_random_uuid()::text,
   title text not null,
-  category text not null check (category in ('Chibi', 'Sketches', 'Animation', '3D')),
+  category text not null default 'Chibi',
   image_url text not null,
   risk_level text not null default 'HE'
     check (risk_level in ('ZAYIN', 'TETH', 'HE', 'WAW', 'ALEPH')),

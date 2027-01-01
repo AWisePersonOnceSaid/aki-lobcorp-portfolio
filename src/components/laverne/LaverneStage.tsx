@@ -14,7 +14,6 @@ import {
   type LaverneEyeVariant,
   type LaverneMouthVariant,
   type LavernePartId,
-  type LaverneRigPart,
   type LaverneState,
   type LaverneTalkVariant,
   type SoftMeshSpec,
@@ -26,15 +25,12 @@ import {
   hasCustomClipContent,
   type LaverneClipName,
 } from '../../lib/laverneAnimator'
-import { supabase } from '../../lib/supabaseClient'
 import { assetUrl } from '../../utils/assetUrl'
-import { LaverneRigCalibrator } from './LaverneRigCalibrator'
 import { computeLavernePose } from './lavernePoseEngine'
 import {
   createVerletMesh,
   renderVerletMeshToCanvas,
   stepVerletMesh,
-  syncVerletMeshSpec,
   type VerletMeshState,
 } from './verletMesh'
 
@@ -170,26 +166,8 @@ function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v))
 }
 
-function isLocalhostEnv(): boolean {
-  if (typeof window === 'undefined') return false
-  if (new URLSearchParams(window.location.search).get('preview') === 'public') {
-    return false
-  }
-  const host = window.location.hostname
-  return host === 'localhost' || host === '127.0.0.1' || host === '::1'
-}
-
-function cloneDefaultMeshSpecs(): Record<SoftMeshSpec['id'], SoftMeshSpec> {
-  return {
-    back_hair: { ...SOFT_MESH_SPECS.back_hair, bbox: { ...SOFT_MESH_SPECS.back_hair.bbox } },
-    front_hair: { ...SOFT_MESH_SPECS.front_hair, bbox: { ...SOFT_MESH_SPECS.front_hair.bbox } },
-    cloak_l: { ...SOFT_MESH_SPECS.cloak_l, bbox: { ...SOFT_MESH_SPECS.cloak_l.bbox } },
-    cloak_r: { ...SOFT_MESH_SPECS.cloak_r, bbox: { ...SOFT_MESH_SPECS.cloak_r.bbox } },
-  }
-}
-
 interface LaverneStageProps {
-  /** True on iPad / landscape tablets >= 768px: disables drag-and-drop & hides Rig Calibrator */
+  /** True on iPad / landscape tablets >= 768px: disables drag-and-drop */
   liteMode?: boolean
 }
 
@@ -209,9 +187,8 @@ function resolveClipNameForState(
 /**
  * Interactive 26-File Rigged Page Doll (Agent Laverne) + Randomized 4 Dawn Ordeals.
  *
- * - Clean game-authentic doll with zero floating buttons or debug boxes over her head.
- * - Dev / Admin (`localhost` or authenticated Supabase admin session): unlocks the
- *   discreet bottom-left `[RIG]` button & `Alt+Shift+C` Rig Calibrator drawer.
+ * - Clean game-authentic doll with zero floating buttons, debug boxes, or public rig overlays.
+ * - All rig setup & animation editing lives exclusively inside `/admin` -> `7. ANIMATOR`.
  */
 export function LaverneStage({ liteMode = false }: LaverneStageProps) {
   const {
@@ -230,46 +207,8 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
     startSec: 0,
   })
 
-  const [rigParts, setRigParts] = useState<LaverneRigPart[]>(() =>
-    DEFAULT_LAVERNE_RIG.map((p) => ({ ...p })),
-  )
-  const [softMeshSpecs, setSoftMeshSpecs] = useState<Record<SoftMeshSpec['id'], SoftMeshSpec>>(() =>
-    cloneDefaultMeshSpecs(),
-  )
-  const [calibratorOpen, setCalibratorOpen] = useState(false)
-  const [selectedPartId, setSelectedPartId] = useState<LavernePartId>('torso')
-  const [selectedMeshId, setSelectedMeshId] = useState<SoftMeshSpec['id']>('back_hair')
-  const [showBoneOverlay, setShowBoneOverlay] = useState(true)
-  const [showMeshOverlay, setShowMeshOverlay] = useState(true)
-  const [forcedState, setForcedState] = useState<LaverneState | null>(null)
+  const rigParts = DEFAULT_LAVERNE_RIG
   const [isHovered, setIsHovered] = useState(false)
-  const [isLocalhost] = useState<boolean>(() => isLocalhostEnv())
-  const [isAdminSession, setIsAdminSession] = useState<boolean>(false)
-
-  // Strictly Dev (localhost) or authenticated Supabase Admin session
-  const isDevOrAdmin = isLocalhost || isAdminSession
-
-  useEffect(() => {
-    if (!supabase) return
-    let active = true
-    supabase.auth
-      .getSession()
-      .then(({ data }) => {
-        if (active) setIsAdminSession(Boolean(data.session))
-      })
-      .catch(() => {
-        if (active) setIsAdminSession(false)
-      })
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (active) setIsAdminSession(Boolean(session))
-    })
-    return () => {
-      active = false
-      subscription.unsubscribe()
-    }
-  }, [])
 
   const [speech, setSpeech] = useState<SpeechBubbleState | null>(null)
   const [mouth, setMouth] = useState<LaverneMouthVariant>('closed')
@@ -307,32 +246,6 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
     cloak_l: createVerletMesh(SOFT_MESH_SPECS.cloak_l),
     cloak_r: createVerletMesh(SOFT_MESH_SPECS.cloak_r),
   })
-
-  const effectiveCalibratorOpen = !liteMode && isDevOrAdmin && calibratorOpen
-  const calibratorOpenRef = useRef(effectiveCalibratorOpen)
-  const showMeshOverlayRef = useRef(showMeshOverlay)
-  const selectedMeshIdRef = useRef(selectedMeshId)
-
-  useEffect(() => {
-    calibratorOpenRef.current = effectiveCalibratorOpen
-  }, [effectiveCalibratorOpen])
-
-  useEffect(() => {
-    showMeshOverlayRef.current = showMeshOverlay
-  }, [showMeshOverlay])
-
-  useEffect(() => {
-    selectedMeshIdRef.current = selectedMeshId
-  }, [selectedMeshId])
-
-  useEffect(() => {
-    for (const id of SOFT_MESH_IDS) {
-      softMeshesRef.current[id] = syncVerletMeshSpec(
-        softMeshesRef.current[id],
-        softMeshSpecs[id],
-      )
-    }
-  }, [softMeshSpecs])
 
   const simRef = useRef({
     x: typeof window !== 'undefined' ? clamp(window.innerWidth * 0.16, 80, 260) : 160,
@@ -379,19 +292,12 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
     lastLine: '',
   })
 
-  const forcedStateRef = useRef<LaverneState | null>(
-    !liteMode && isDevOrAdmin ? forcedState : null,
-  )
   const isHoveredRef = useRef<boolean>(isHovered)
   const activeDialogueOpenRef = useRef<boolean>(Boolean(activeDialogue))
   const playSfxRef = useRef(playSfx)
   const suppressOrdealRef = useRef(suppressOrdeal)
   const speechIdRef = useRef(1)
   const lastWorkStartedRef = useRef<number>(0)
-
-  useEffect(() => {
-    forcedStateRef.current = !liteMode && isDevOrAdmin ? forcedState : null
-  }, [forcedState, isDevOrAdmin, liteMode])
 
   useEffect(() => {
     isHoveredRef.current = isHovered
@@ -479,19 +385,6 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
 
     return () => window.clearTimeout(tick)
   }, [speech])
-
-  // Developer/Admin Rig & Mesh Calibrator shortcut: Alt + Shift + C (strictly Dev/Admin desktop ONLY)
-  useEffect(() => {
-    if (liteMode || !isDevOrAdmin) return
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.altKey && e.shiftKey && e.key.toLowerCase() === 'c') {
-        e.preventDefault()
-        setCalibratorOpen((prev) => !prev)
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [isDevOrAdmin, liteMode])
 
   // React to Containment Unit `activeWorkEvent` -> WORK state + [WORK] dialogue
   useEffect(() => {
@@ -950,30 +843,12 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
       }
 
       // 7. Determine Laverne's state, high shoulder-aim crossbow combat, & patrol
-      const override = forcedStateRef.current
       const livingEnemy = sim.enemy && !sim.enemy.dead ? sim.enemy : null
 
       if (sim.isDragging) {
         sim.state = 'DRAG'
         sim.weaponPhase = 'holstered'
         sim.weaponDrawT = 0
-      } else if (override) {
-        sim.state = override
-        if (override === 'ATTACK') {
-          sim.weaponPhase = 'aiming'
-          sim.weaponDrawT = Math.min(1, sim.weaponDrawT + dt * 3.2)
-          sim.shotCooldown -= dt
-          if (sim.shotCooldown <= 0) {
-            sim.shotCooldown = 1.1
-            sim.recoilAmount = 1
-          }
-        } else {
-          sim.weaponPhase = 'holstered'
-          sim.weaponDrawT = 0
-        }
-        if (override === 'DRAG') {
-          sim.pendulumDeg = Math.sin(timeSec * 3.2) * 18
-        }
       } else if (livingEnemy) {
         sim.state = 'ATTACK'
         const lavCenter = sim.x + DOLL_SIZE * 0.5
@@ -1125,9 +1000,6 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
                 ? 1.8
                 : 0.6
 
-      const drawWireframes = calibratorOpenRef.current && showMeshOverlayRef.current
-      const activeMeshId = selectedMeshIdRef.current
-
       for (const partId of SOFT_MESH_IDS) {
         const mesh = softMeshesRef.current[partId]
         const isCloakL = partId === 'cloak_l'
@@ -1168,13 +1040,7 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
         const canvas = softCanvasRefs.current[partId]
         const img = softImageRefs.current[partId]
         if (canvas && img) {
-          renderVerletMeshToCanvas(
-            canvas,
-            mesh,
-            img,
-            drawWireframes,
-            drawWireframes && partId === activeMeshId,
-          )
+          renderVerletMeshToCanvas(canvas, mesh, img, false, false)
         }
       }
 
@@ -1632,7 +1498,6 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
         data-state={snap.state}
         data-facing={effectiveFacing}
         data-lite-mode={liteMode ? 'true' : 'false'}
-        data-dev-admin={isDevOrAdmin ? 'true' : 'false'}
         data-eye-variant={effectiveEye}
         data-mouth-variant={effectiveMouth}
         data-talk-variant={snap.talkVariant}
@@ -1715,7 +1580,6 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
             <>
               {effectiveRigParts.map((part) => {
                 const world = fk[part.id]
-                const isCalibratorFocus = effectiveCalibratorOpen && selectedPartId === part.id
                 const effectiveZ = customFrame.zOverrides[part.id] ?? part.zIndex
                 let filename = part.filename
                 if (part.id === 'eyes') {
@@ -1735,9 +1599,6 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
                       zIndex: effectiveZ,
                       transformOrigin: '0 0',
                       transform: world.matrixCss,
-                      filter: isCalibratorFocus
-                        ? 'drop-shadow(0 0 6px rgba(30, 242, 50, 0.95))'
-                        : undefined,
                     }}
                   />
                 )
@@ -1773,13 +1634,7 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
                 draggable={false}
                 data-rig-part="upper_arm_l"
                 className="pointer-events-none absolute top-0 left-0 h-full w-full object-contain"
-                style={{
-                  zIndex: 1,
-                  filter:
-                    effectiveCalibratorOpen && selectedPartId === 'upper_arm_l'
-                      ? 'drop-shadow(0 0 6px rgba(30, 242, 50, 0.95))'
-                      : undefined,
-                }}
+                style={{ zIndex: 1 }}
               />
               <div
                 data-bone-node="lower_arm_l"
@@ -1806,13 +1661,7 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
                     draggable={false}
                     data-rig-part="hand_l"
                     className="pointer-events-none absolute top-0 left-0 h-full w-full object-contain"
-                    style={{
-                      zIndex: 2,
-                      filter:
-                        effectiveCalibratorOpen && selectedPartId === 'hand_l'
-                          ? 'drop-shadow(0 0 6px rgba(30, 242, 50, 0.95))'
-                          : undefined,
-                    }}
+                    style={{ zIndex: 2 }}
                   />
                 </div>
                 {/* Sleeve cuff (05_lower_arm_l) overlaps wrist cleanly */}
@@ -1822,13 +1671,7 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
                   draggable={false}
                   data-rig-part="lower_arm_l"
                   className="pointer-events-none absolute top-0 left-0 h-full w-full object-contain"
-                  style={{
-                    zIndex: 3,
-                    filter:
-                      effectiveCalibratorOpen && selectedPartId === 'lower_arm_l'
-                        ? 'drop-shadow(0 0 6px rgba(30, 242, 50, 0.95))'
-                        : undefined,
-                  }}
+                  style={{ zIndex: 3 }}
                 />
                 {/* File Note / Clipboard rendered ABOVE Arm L (zIndex: 5 > upper/lower/hand L), synced with Hand L bone */}
                 {snap.state === 'WORK' && (
@@ -1881,17 +1724,10 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
               draggable={false}
               data-rig-part="torso"
               className="pointer-events-none absolute top-0 left-0 h-full w-full object-contain"
-              style={{
-                zIndex: 1,
-                filter:
-                  effectiveCalibratorOpen && selectedPartId === 'torso'
-                    ? 'drop-shadow(0 0 6px rgba(30, 242, 50, 0.95))'
-                    : undefined,
-              }}
+              style={{ zIndex: 1 }}
             />
             {([cloakLPart, cloakRPart] as const).map((cloakPart, idx) => {
               const softId = cloakPart.id as SoftMeshSpec['id']
-              const isFocus = effectiveCalibratorOpen && selectedPartId === cloakPart.id
               return (
                 <canvas
                   key={cloakPart.id}
@@ -1910,7 +1746,6 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
                       cloakPart.x !== 0 || cloakPart.y !== 0
                         ? `translate(${(cloakPart.x * DISPLAY_SCALE).toFixed(2)}px, ${(cloakPart.y * DISPLAY_SCALE).toFixed(2)}px)`
                         : undefined,
-                    filter: isFocus ? 'drop-shadow(0 0 6px rgba(30, 242, 50, 0.95))' : undefined,
                   }}
                 />
               )
@@ -1945,13 +1780,7 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
                 draggable={false}
                 data-rig-part="upper_arm_r"
                 className="pointer-events-none absolute top-0 left-0 h-full w-full object-contain"
-                style={{
-                  zIndex: 1,
-                  filter:
-                    effectiveCalibratorOpen && selectedPartId === 'upper_arm_r'
-                      ? 'drop-shadow(0 0 6px rgba(30, 242, 50, 0.95))'
-                      : undefined,
-                }}
+                style={{ zIndex: 1 }}
               />
               <div
                 data-bone-node="lower_arm_r"
@@ -1996,13 +1825,7 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
                     draggable={false}
                     data-rig-part="hand_r"
                     className="pointer-events-none absolute top-0 left-0 h-full w-full object-contain"
-                    style={{
-                      zIndex: 2,
-                      filter:
-                        effectiveCalibratorOpen && selectedPartId === 'hand_r'
-                          ? 'drop-shadow(0 0 6px rgba(30, 242, 50, 0.95))'
-                          : undefined,
-                    }}
+                    style={{ zIndex: 2 }}
                   />
                 </div>
                 {/* Sleeve cuff (19_lower_arm_r) overlaps wrist cleanly */}
@@ -2012,13 +1835,7 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
                   draggable={false}
                   data-rig-part="lower_arm_r"
                   className="pointer-events-none absolute top-0 left-0 h-full w-full object-contain"
-                  style={{
-                    zIndex: 3,
-                    filter:
-                      effectiveCalibratorOpen && selectedPartId === 'lower_arm_r'
-                        ? 'drop-shadow(0 0 6px rgba(30, 242, 50, 0.95))'
-                        : undefined,
-                  }}
+                  style={{ zIndex: 3 }}
                 />
               </div>
             </div>
@@ -2027,7 +1844,6 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
           {/* Remaining 11 rig layers (weapon, legs, head/face, back_hair, front_hair) */}
           {otherParts.map((part) => {
             const world = fk[part.id]
-            const isCalibratorFocus = effectiveCalibratorOpen && selectedPartId === part.id
 
             let effectiveZ = part.zIndex
             if (part.id === 'weapon' && weaponInFront) {
@@ -2051,9 +1867,6 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
                     zIndex: effectiveZ,
                     transformOrigin: '0 0',
                     transform: world.matrixCss,
-                    filter: isCalibratorFocus
-                      ? 'drop-shadow(0 0 6px rgba(30, 242, 50, 0.95))'
-                      : undefined,
                   }}
                 />
               )
@@ -2078,155 +1891,14 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
                   zIndex: effectiveZ,
                   transformOrigin: '0 0',
                   transform: world.matrixCss,
-                  filter: isCalibratorFocus
-                    ? 'drop-shadow(0 0 6px rgba(30, 242, 50, 0.95))'
-                    : undefined,
                 }}
               />
             )
           })}
             </>
           )}
-
-          {/* LIVE SPINE 2D BONE SKELETON OVERLAY (Dev/Admin desktop Rig Editor only) */}
-          {effectiveCalibratorOpen && showBoneOverlay && (
-            <svg
-              id="laverne-bone-skeleton-overlay"
-              viewBox={`0 0 ${DOLL_SIZE} ${DOLL_SIZE}`}
-              className="pointer-events-none absolute inset-0 z-50 h-full w-full overflow-visible"
-            >
-              {effectiveRigParts.map((part) => {
-                if (!part.parent) return null
-                const childBone = fk[part.id]
-                const parentBone = fk[part.parent]
-                if (!childBone || !parentBone) return null
-                const isSelected = part.id === selectedPartId
-                return (
-                  <line
-                    key={`bone-${part.id}`}
-                    x1={parentBone.pivotScreenX}
-                    y1={parentBone.pivotScreenY}
-                    x2={childBone.pivotScreenX}
-                    y2={childBone.pivotScreenY}
-                    stroke={isSelected ? '#1EF232' : 'rgba(244, 243, 158, 0.85)'}
-                    strokeWidth={isSelected ? 2.4 : 1.4}
-                    strokeDasharray={SOFT_MESH_SET.has(part.id) ? '3 2' : undefined}
-                  />
-                )
-              })}
-
-              {rigParts.map((part) => {
-                const bone = fk[part.id]
-                if (!bone) return null
-                const isSelected = part.id === selectedPartId
-                return (
-                  <circle
-                    key={`joint-${part.id}`}
-                    cx={bone.pivotScreenX}
-                    cy={bone.pivotScreenY}
-                    r={isSelected ? 4.5 : 2.6}
-                    fill={
-                      isSelected
-                        ? '#1EF232'
-                        : part.parent === null
-                          ? '#FF3B47'
-                          : SOFT_MESH_SET.has(part.id)
-                            ? '#38D9FF'
-                            : '#F4F39E'
-                    }
-                    stroke="#0A0A0A"
-                    strokeWidth={1.2}
-                  />
-                )
-              })}
-            </svg>
-          )}
         </div>
       </div>
-
-      {/* Discreet Dev/Admin [RIG] Button (strictly localhost or authenticated Supabase admin ONLY) */}
-      {!liteMode && isDevOrAdmin && (
-        <button
-          id="localhost-rig-toggle-btn"
-          type="button"
-          onClick={() => setCalibratorOpen((prev) => !prev)}
-          title="Open Laverne Rig & Spine Mesh Editor (Alt + Shift + C)"
-          className={`pointer-events-auto fixed bottom-2 left-2 z-45 cursor-pointer border px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-[0.1em] uppercase transition-colors ${
-            effectiveCalibratorOpen
-              ? 'border-[#1EF232] bg-[#1EF232] text-[#0A0A0A]'
-              : 'border-[#F4F39E]/35 bg-[#0A0A0A]/80 text-[#F4F39E]/75 hover:border-[#F4F39E] hover:text-[#F4F39E]'
-          }`}
-        >
-          [RIG]
-        </button>
-      )}
-
-      {/* Hidden Developer Rig & Spine Mesh Calibrator Drawer (Desktop PC ONLY) */}
-      {effectiveCalibratorOpen && (
-        <LaverneRigCalibrator
-          parts={rigParts}
-          softMeshSpecs={softMeshSpecs}
-          selectedPartId={selectedPartId}
-          selectedMeshId={selectedMeshId}
-          forcedState={forcedState}
-          showBoneOverlay={showBoneOverlay}
-          showMeshOverlay={showMeshOverlay}
-          onSelectPart={setSelectedPartId}
-          onSelectMesh={setSelectedMeshId}
-          onUpdatePart={(id, patch) => {
-            setRigParts((prev) =>
-              prev.map((part) => (part.id === id ? { ...part, ...patch } : part)),
-            )
-          }}
-          onUpdateMesh={(id, patch) => {
-            setSoftMeshSpecs((prev) => ({
-              ...prev,
-              [id]: { ...prev[id], ...patch },
-            }))
-          }}
-          onResetPart={(id) => {
-            const def = DEFAULT_LAVERNE_RIG.find((p) => p.id === id)
-            if (!def) return
-            setRigParts((prev) => prev.map((part) => (part.id === id ? { ...def } : part)))
-          }}
-          onResetMesh={(id) => {
-            setSoftMeshSpecs((prev) => ({
-              ...prev,
-              [id]: { ...SOFT_MESH_SPECS[id], bbox: { ...SOFT_MESH_SPECS[id].bbox } },
-            }))
-          }}
-          onResetAll={() => {
-            setRigParts(DEFAULT_LAVERNE_RIG.map((p) => ({ ...p })))
-            setSoftMeshSpecs(cloneDefaultMeshSpecs())
-          }}
-          onSetForcedState={(next) => {
-            setForcedState(next)
-            if (next === 'TALK') {
-              const line = pickRandom(portfolioData.laverneDialogues.idleClick)
-              speakLine('CALIBRATOR // TALK', line, 5.5)
-            } else if (next === 'WORK') {
-              const line = pickRandom(portfolioData.laverneDialogues.work)
-              speakLine('CALIBRATOR // WORK', line, 5.5)
-            } else if (next === 'DANCE') {
-              setSpeech(null)
-            } else if (next === 'ATTACK') {
-              const line = pickRandom(portfolioData.laverneDialogues.suppress)
-              speakLine('CALIBRATOR // HIGH AIM', line, 5.5)
-            } else if (next === 'DRAG') {
-              const line = pickRandom(portfolioData.laverneDialogues.dragged)
-              speakLine('CALIBRATOR // DRAG', line, 5.5)
-            }
-          }}
-          onToggleBoneOverlay={() => setShowBoneOverlay((prev) => !prev)}
-          onToggleMeshOverlay={() => setShowMeshOverlay((prev) => !prev)}
-          onTriggerWindGust={() => {
-            simRef.current.windGustX = (Math.random() > 0.5 ? 1 : -1) * 58
-            simRef.current.flipImpulse = (Math.random() > 0.5 ? 1 : -1) * 18
-            playSfx('ordealWarp')
-          }}
-          onClose={() => setCalibratorOpen(false)}
-        />
-      )}
     </div>
   )
 }

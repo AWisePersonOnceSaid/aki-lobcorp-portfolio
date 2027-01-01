@@ -1,13 +1,30 @@
 import { useRef, useState, type DragEvent } from 'react'
-import { ArrowDown, ArrowUp, Image as ImageIcon, Loader2, Trash2, UploadCloud } from 'lucide-react'
-import { RISK_STYLES, type GalleryCategory, type RiskLevel } from '../../data/portfolioData'
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  Image as ImageIcon,
+  Loader2,
+  Pencil,
+  Plus,
+  Tag,
+  Trash2,
+  UploadCloud,
+  X,
+} from 'lucide-react'
+import {
+  DEFAULT_GALLERY_CATEGORIES,
+  RISK_STYLES,
+  type RiskLevel,
+} from '../../data/portfolioData'
 import { uploadPortfolioArtworkFile, type ArtworkRow } from '../../lib/supabasePortfolio'
 
-const ART_CATEGORIES: Exclude<GalleryCategory, 'All'>[] = ['Chibi', 'Sketches', 'Animation', '3D']
 const RISK_LEVELS: RiskLevel[] = ['ZAYIN', 'TETH', 'HE', 'WAW', 'ALEPH']
 
 interface AdminGalleryTabProps {
   artworks: ArtworkRow[]
+  categories: string[]
+  onChangeCategories: (next: string[], renamed?: { from: string; to: string }) => void
   onChangeArtworks: (next: ArtworkRow[]) => void
   onDeleteArtwork: (row: ArtworkRow) => void
   onToast: (kind: 'success' | 'error', message: string) => void
@@ -15,6 +32,8 @@ interface AdminGalleryTabProps {
 
 export function AdminGalleryTab({
   artworks,
+  categories,
+  onChangeCategories,
   onChangeArtworks,
   onDeleteArtwork,
   onToast,
@@ -23,9 +42,80 @@ export function AdminGalleryTab({
   const [draggingOver, setDraggingOver] = useState(false)
   const [uploading, setUploading] = useState(false)
 
+  const activeCategories = categories.length > 0 ? categories : DEFAULT_GALLERY_CATEGORIES
+
+  const [newCategoryInput, setNewCategoryInput] = useState('')
+  const [editingCatIndex, setEditingCatIndex] = useState<number | null>(null)
+  const [editingCatDraft, setEditingCatDraft] = useState('')
+
   const [newTitle, setNewTitle] = useState('')
-  const [newCategory, setNewCategory] = useState<Exclude<GalleryCategory, 'All'>>('Chibi')
+  const [selectedUploadCategory, setSelectedUploadCategory] = useState<string>(
+    activeCategories[0] ?? 'Chibi',
+  )
   const [newRisk, setNewRisk] = useState<RiskLevel>('HE')
+
+  const effectiveUploadCategory = activeCategories.includes(selectedUploadCategory)
+    ? selectedUploadCategory
+    : (activeCategories[0] ?? 'Chibi')
+
+  const handleAddCategory = () => {
+    const cleaned = newCategoryInput.trim()
+    if (!cleaned) return
+    if (cleaned.toLowerCase() === 'all') {
+      onToast('error', '"All" is reserved for the global gallery view.')
+      return
+    }
+    if (activeCategories.some((c) => c.toLowerCase() === cleaned.toLowerCase())) {
+      onToast('error', `Category "${cleaned}" already exists.`)
+      return
+    }
+    onChangeCategories([...activeCategories, cleaned])
+    setNewCategoryInput('')
+    setSelectedUploadCategory(cleaned)
+    onToast('success', `Added category "${cleaned}". Click "Save Changes" to publish.`)
+  }
+
+  const startRenameCategory = (idx: number) => {
+    setEditingCatIndex(idx)
+    setEditingCatDraft(activeCategories[idx] ?? '')
+  }
+
+  const commitRenameCategory = (idx: number) => {
+    const oldName = activeCategories[idx]
+    const nextName = editingCatDraft.trim()
+    setEditingCatIndex(null)
+    if (!oldName || !nextName || nextName === oldName) return
+    if (nextName.toLowerCase() === 'all') {
+      onToast('error', '"All" is reserved for the global gallery view.')
+      return
+    }
+    if (
+      activeCategories.some((c, i) => i !== idx && c.toLowerCase() === nextName.toLowerCase())
+    ) {
+      onToast('error', `Category "${nextName}" already exists.`)
+      return
+    }
+    const updated = activeCategories.map((c, i) => (i === idx ? nextName : c))
+    onChangeCategories(updated, { from: oldName, to: nextName })
+    if (selectedUploadCategory === oldName) {
+      setSelectedUploadCategory(nextName)
+    }
+    onToast(
+      'success',
+      `Renamed "${oldName}" → "${nextName}" (existing artworks updated automatically).`,
+    )
+  }
+
+  const handleRemoveCategory = (idx: number) => {
+    if (activeCategories.length <= 1) {
+      onToast('error', 'Keep at least 1 gallery category.')
+      return
+    }
+    const removed = activeCategories[idx]
+    const updated = activeCategories.filter((_, i) => i !== idx)
+    onChangeCategories(updated)
+    onToast('success', `Removed category "${removed}". Click "Save Changes" to publish.`)
+  }
 
   const handleFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return
@@ -48,7 +138,7 @@ export function AdminGalleryTab({
             files.length === 1 && newTitle.trim().length > 0
               ? newTitle.trim()
               : fallbackTitle || 'New Artwork',
-          category: newCategory,
+          category: effectiveUploadCategory,
           image_url: publicUrl,
           risk_level: newRisk,
           sort_order: baseIndex + uploadedRows.length,
@@ -93,11 +183,130 @@ export function AdminGalleryTab({
 
   return (
     <div className="space-y-6">
+      {/* MANAGE CUSTOM GALLERY CATEGORIES BAR */}
+      <section
+        id="admin-manage-categories"
+        className="border-2 border-[#EAB308]/45 bg-[#0F0F0C] p-5"
+      >
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#2A2A22] pb-2.5">
+          <div>
+            <h2 className="flex items-center gap-2 font-display text-lg font-bold tracking-[0.1em] text-[#FACC15] uppercase">
+              <Tag className="h-4 w-4 text-[#EAB308]" />
+              MANAGE GALLERY CATEGORIES
+            </h2>
+            <p className="font-mono text-[11px] text-[#87865B]">
+              Synced to <code className="text-[#F4F39E]">site_settings.gallery_categories</code> —
+              powers both the upload dropdown below and your live Tiphereth Gallery filter tabs.
+            </p>
+          </div>
+          <span className="border border-[#4A3D17] bg-[#161309] px-2.5 py-1 font-mono text-[10px] font-bold text-[#FACC15] uppercase">
+            {activeCategories.length} ACTIVE CATEGORIES
+          </span>
+        </div>
+
+        {/* Category Chips with Inline Rename & Delete */}
+        <div className="mb-3 flex flex-wrap gap-2">
+          {activeCategories.map((cat, idx) => {
+            const isEditing = editingCatIndex === idx
+            const count = artworks.filter((a) => a.category === cat).length
+            return (
+              <div
+                key={`${cat}-${idx}`}
+                className="flex items-center gap-1.5 border border-[#473B17] bg-[#16130A] px-2.5 py-1.5 font-mono text-xs text-[#FEF08A]"
+              >
+                {isEditing ? (
+                  <>
+                    <input
+                      type="text"
+                      value={editingCatDraft}
+                      onChange={(e) => setEditingCatDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') commitRenameCategory(idx)
+                        if (e.key === 'Escape') setEditingCatIndex(null)
+                      }}
+                      autoFocus
+                      className="w-32 border border-[#EAB308] bg-[#0A0A08] px-1.5 py-0.5 text-xs text-[#FAF8A0] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => commitRenameCategory(idx)}
+                      aria-label="Save category rename"
+                      className="cursor-pointer p-0.5 text-[#1EF232] hover:text-white"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingCatIndex(null)}
+                      aria-label="Cancel category rename"
+                      className="cursor-pointer p-0.5 text-[#87865B] hover:text-white"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <span className="font-bold">{cat}</span>
+                    <span className="text-[10px] text-[#A69252]">({count})</span>
+                    <button
+                      type="button"
+                      onClick={() => startRenameCategory(idx)}
+                      aria-label={`Rename ${cat}`}
+                      title="Rename category"
+                      className="ml-1 cursor-pointer p-0.5 text-[#C8B268] hover:text-[#FAF8A0]"
+                    >
+                      <Pencil className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={activeCategories.length <= 1}
+                      onClick={() => handleRemoveCategory(idx)}
+                      aria-label={`Remove ${cat}`}
+                      title="Remove category"
+                      className="cursor-pointer p-0.5 text-[#E63946] hover:text-[#FF8A93] disabled:opacity-30"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </>
+                )}
+              </div>
+            )
+          })}
+        </div>
+
+        {/* Add New Category Form */}
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <input
+            id="admin-new-category-input"
+            type="text"
+            value={newCategoryInput}
+            onChange={(e) => setNewCategoryInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                handleAddCategory()
+              }
+            }}
+            placeholder='Add custom category (e.g. "OCs", "Fanart", "Reference Sheets")...'
+            className="flex-1 border border-[#36362A] bg-[#080807] px-3 py-2 font-mono text-xs text-[#F4F39E] focus:border-[#EAB308] focus:outline-none"
+          />
+          <button
+            id="admin-add-category-btn"
+            type="button"
+            onClick={handleAddCategory}
+            className="clip-chamfer-sm inline-flex cursor-pointer items-center justify-center gap-1.5 bg-[#EAB308] px-4 py-2 font-display text-xs font-bold tracking-[0.12em] text-[#0A0A0A] uppercase transition-colors hover:bg-[#FEF08A]"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>Add Category</span>
+          </button>
+        </div>
+      </section>
+
       {/* Drag-and-Drop Upload Panel */}
       <section className="border border-[#38382C] bg-[#0F0F0C] p-5">
         <div className="mb-4 border-b border-[#2A2A22] pb-3">
           <h2 className="font-display text-lg font-bold tracking-[0.1em] text-[#35C97B] uppercase">
-            SECURITY TEAM // UPLOAD NEW ARTWORK TO SUPABASE STORAGE
+            CENTRAL COMMAND // UPLOAD NEW ARTWORK TO SUPABASE STORAGE
           </h2>
           <p className="font-mono text-[11px] text-[#87865B]">
             Images upload straight into your public <code className="text-[#F4F39E]">portfolio-art</code>{' '}
@@ -124,11 +333,12 @@ export function AdminGalleryTab({
               Category
             </label>
             <select
-              value={newCategory}
-              onChange={(e) => setNewCategory(e.target.value as Exclude<GalleryCategory, 'All'>)}
+              id="admin-upload-category-select"
+              value={effectiveUploadCategory}
+              onChange={(e) => setSelectedUploadCategory(e.target.value)}
               className="w-full border border-[#36362A] bg-[#080807] px-2.5 py-2 font-mono text-xs text-[#F4F39E] focus:border-[#35C97B] focus:outline-none"
             >
-              {ART_CATEGORIES.map((cat) => (
+              {activeCategories.map((cat) => (
                 <option key={cat} value={cat}>
                   {cat}
                 </option>
@@ -214,13 +424,17 @@ export function AdminGalleryTab({
             <ImageIcon className="h-8 w-8 text-[#5F5E43]" />
             <p className="mt-2 font-mono text-xs text-[#A9A86D]">
               No uploaded artworks yet. Drag an image into the dropzone above to populate your live
-              Security Team gallery!
+              Central Command gallery!
             </p>
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {artworks.map((art, idx) => {
               const riskStyle = RISK_STYLES[art.risk_level]
+              const itemCategoryOptions = activeCategories.includes(art.category)
+                ? activeCategories
+                : [art.category, ...activeCategories]
+
               return (
                 <div
                   key={art.id}
@@ -252,14 +466,10 @@ export function AdminGalleryTab({
                       <div className="grid grid-cols-2 gap-2">
                         <select
                           value={art.category}
-                          onChange={(e) =>
-                            updateArtwork(idx, {
-                              category: e.target.value as Exclude<GalleryCategory, 'All'>,
-                            })
-                          }
+                          onChange={(e) => updateArtwork(idx, { category: e.target.value })}
                           className="border border-[#36362A] bg-[#080807] px-2 py-1 font-mono text-[11px] text-[#F4F39E] focus:border-[#F4F39E] focus:outline-none"
                         >
-                          {ART_CATEGORIES.map((c) => (
+                          {itemCategoryOptions.map((c) => (
                             <option key={c} value={c}>
                               {c}
                             </option>

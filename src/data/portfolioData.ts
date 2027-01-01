@@ -13,7 +13,9 @@ export type RiskLevel = 'ZAYIN' | 'TETH' | 'HE' | 'WAW' | 'ALEPH'
 
 export type WorkType = 'instinct' | 'insight' | 'attachment' | 'repression'
 
-export type GalleryCategory = 'All' | 'Chibi' | 'Sketches' | 'Animation' | '3D'
+export type GalleryCategory = string
+
+export const DEFAULT_GALLERY_CATEGORIES: string[] = ['Chibi', 'Sketches', 'Animation', '3D']
 
 export type DepartmentId =
   | 'control'
@@ -66,7 +68,7 @@ export interface CommissionTier {
   goodMin: number
   /** Minimum green PE-Boxes required for a NORMAL work result (below this = BAD) */
   normalMin: number
-  sampleCategory: Exclude<GalleryCategory, 'All'>
+  sampleCategory: string
   samplePreviewNote: string
   /** Optional example artwork URL (Supabase Storage or /assets/...) shown inside the Containment Chamber */
   example_image_url?: string | null
@@ -104,7 +106,7 @@ export interface GalleryItem {
   id: string
   code: string
   title: string
-  category: Exclude<GalleryCategory, 'All'>
+  category: string
   riskTag: RiskLevel
   year: string
   medium: string
@@ -137,6 +139,7 @@ export interface PortfolioDataset {
   commissionTiers: CommissionTier[]
   termsOfService: TermsOfService
   socials: SocialLinkItem[]
+  galleryCategories: string[]
   gallery: GalleryItem[]
   angelaWelcome: string[]
   laverneDialogues: {
@@ -246,6 +249,7 @@ export const GALLERY_CATEGORIES: GalleryCategory[] = [
 ]
 
 export const PORTFOLIO_DATA: PortfolioDataset = {
+  galleryCategories: [...DEFAULT_GALLERY_CATEGORIES],
   profile: {
     artistName: 'Aki Sato',
     creditHandle: 'Sxtx_Sat0',
