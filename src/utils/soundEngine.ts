@@ -276,6 +276,138 @@ class FacilitySoundEngine {
     }
   }
 
+  /** Silently unlock/prime an audio element inside a user click gesture so delayed playback never gets blocked */
+  primeDontTouchSfx(kind: 'tvStatic') {
+    if (this.isMuted) return
+    const audio = this.getOrCreateDtmAudio(kind, '/assets/audio/sfx/TVstatic.mp3', true)
+    if (!audio) return
+    try {
+      audio.muted = true
+      audio.volume = 0
+      const p = audio.play()
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          audio.pause()
+          audio.currentTime = 0
+          audio.muted = false
+        }).catch(() => {
+          audio.muted = false
+        })
+      } else {
+        audio.pause()
+        audio.currentTime = 0
+        audio.muted = false
+      }
+    } catch {
+      audio.muted = false
+    }
+  }
+
+  /**
+   * Play `DontTouchMe.mp3` (~4.96s) and invoke `onEnded` strictly once the audio finishes
+   * (via the HTMLAudioElement `ended` event), with a safe fallback timer so muted mode or
+   * playback errors never desync or hang the cutscene. Returns a cancel cleanup function.
+   */
+  playDontTouchVoice(onEnded: () => void): () => void {
+    let finished = false
+    let fallbackTimer: number | null = null
+    let attachedAudio: HTMLAudioElement | null = null
+
+    const finishOnce = () => {
+      if (finished) return
+      finished = true
+      if (fallbackTimer !== null) {
+        window.clearTimeout(fallbackTimer)
+        fallbackTimer = null
+      }
+      if (attachedAudio) {
+        attachedAudio.removeEventListener('ended', handleEnded)
+        attachedAudio.removeEventListener('error', handleError)
+      }
+      onEnded()
+    }
+
+    const handleEnded = () => {
+      finishOnce()
+    }
+
+    const handleError = () => {
+      // Keep shattered screen visible briefly if file fails to load, then advance cleanly
+      if (fallbackTimer !== null) {
+        window.clearTimeout(fallbackTimer)
+      }
+      fallbackTimer = window.setTimeout(finishOnce, 1800)
+    }
+
+    if (this.isMuted || typeof window === 'undefined' || typeof Audio === 'undefined') {
+      // Muted fallback: hold Stage 3 shattered screen for a dramatic beat (~2.2s) before blackout
+      fallbackTimer = window.setTimeout(finishOnce, 2200)
+      return () => {
+        finished = true
+        if (fallbackTimer !== null) {
+          window.clearTimeout(fallbackTimer)
+          fallbackTimer = null
+        }
+      }
+    }
+
+    const audio = this.getOrCreateDtmAudio('dontTouchMe', '/assets/audio/sfx/DontTouchMe.mp3', false)
+    if (!audio) {
+      fallbackTimer = window.setTimeout(finishOnce, 2200)
+      return () => {
+        finished = true
+        if (fallbackTimer !== null) {
+          window.clearTimeout(fallbackTimer)
+          fallbackTimer = null
+        }
+      }
+    }
+
+    attachedAudio = audio
+    audio.addEventListener('ended', handleEnded)
+    audio.addEventListener('error', handleError)
+
+    // Safe fallback cap slightly above actual 4.96s file duration so `ended` always wins when playing normally
+    const safeCapMs =
+      Number.isFinite(audio.duration) && audio.duration > 0.5
+        ? Math.ceil(audio.duration * 1000) + 450
+        : 5450
+    fallbackTimer = window.setTimeout(finishOnce, safeCapMs)
+
+    try {
+      audio.muted = false
+      audio.volume = 0.92
+      audio.currentTime = 0
+      const p = audio.play()
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          // Autoplay blocked fallback
+          if (!finished && fallbackTimer !== null) {
+            window.clearTimeout(fallbackTimer)
+            fallbackTimer = window.setTimeout(finishOnce, 2200)
+          }
+        })
+      }
+    } catch {
+      if (!finished && fallbackTimer !== null) {
+        window.clearTimeout(fallbackTimer)
+        fallbackTimer = window.setTimeout(finishOnce, 2200)
+      }
+    }
+
+    return () => {
+      finished = true
+      if (fallbackTimer !== null) {
+        window.clearTimeout(fallbackTimer)
+        fallbackTimer = null
+      }
+      if (attachedAudio) {
+        attachedAudio.removeEventListener('ended', handleEnded)
+        attachedAudio.removeEventListener('error', handleError)
+      }
+    }
+  }
+
   stopDontTouchSfx() {
     for (const audio of this.dtmAudios.values()) {
       try {

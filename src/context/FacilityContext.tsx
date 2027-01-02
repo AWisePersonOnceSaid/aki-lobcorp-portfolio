@@ -148,6 +148,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
   const suppressTimerRef = useRef<number | null>(null)
   const clearSuppressedTimerRef = useRef<number | null>(null)
   const dontTouchTimersRef = useRef<number[]>([])
+  const dontTouchVoiceCancelRef = useRef<(() => void) | null>(null)
   const dontTouchPhaseRef = useRef<DontTouchMePhase>(0)
   const activeOrdealRef = useRef<ActiveOrdeal | null>(null)
   const lastOrdealTypeRef = useRef<DawnOrdealType | null>(null)
@@ -358,6 +359,10 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       window.clearTimeout(id)
     }
     dontTouchTimersRef.current = []
+    if (dontTouchVoiceCancelRef.current) {
+      dontTouchVoiceCancelRef.current()
+      dontTouchVoiceCancelRef.current = null
+    }
   }, [])
 
   const resetDontTouchMe = useCallback(() => {
@@ -373,7 +378,13 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
 
     const cur = dontTouchPhaseRef.current
     // Ignore extra clicks once the Click 3 crash sequence is underway
-    if (cur === 3 || cur === 'blackout' || cur === 'crash' || cur === 'rebooting') {
+    if (
+      cur === 3 ||
+      cur === 'blackout' ||
+      cur === 'crash' ||
+      cur === 'crtOff' ||
+      cur === 'rebooting'
+    ) {
       return
     }
 
@@ -399,52 +410,71 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
     soundEngine.cutAllMusicImmediately()
     setBgmTrack('neutral')
 
-    // Step 1: Violent shake + Stage 3 full shattered screen (~0.8s)
+    // Prime TVstatic.mp3 inside this user gesture so delayed CRT turn-on playback never gets blocked
+    soundEngine.primeDontTouchSfx('tvStatic')
+
+    // Step 1: Violent shake + Stage 3 full shattered screen + BrokenGlassEffect3.mp3
+    // Keep Stage 3 shattered screen visible while DontTouchMe.mp3 plays in full!
     dontTouchPhaseRef.current = 3
     setDontTouchPhase(3)
     setDontTouchShakeKey((k) => k + 1)
     soundEngine.playDontTouchSfx('glass3')
 
-    // Step 2 (+800ms): Pitch-black blackout (~1.0s) + Don'tTouchMe.mp3
-    const tBlackout = window.setTimeout(() => {
+    // Step 2: Play DontTouchMe.mp3 and wait for its `ended` event (with safe fallback) BEFORE blacking out
+    dontTouchVoiceCancelRef.current = soundEngine.playDontTouchVoice(() => {
+      dontTouchVoiceCancelRef.current = null
+
+      // Step 3: ONLY AFTER DontTouchMe.mp3 finishes -> snap to pure pitch black for 400ms
       dontTouchPhaseRef.current = 'blackout'
       setDontTouchPhase('blackout')
-      soundEngine.playDontTouchSfx('dontTouchMe')
-    }, 800)
 
-    // Step 3 (+1800ms): Distorted Upside-Down Lobotomy Corp Crash Screen (~3.0s) + TVstatic.mp3
-    const tCrash = window.setTimeout(() => {
-      dontTouchPhaseRef.current = 'crash'
-      setDontTouchPhase('crash')
-      soundEngine.playDontTouchSfx('tvStatic')
-    }, 1800)
+      // Step 4 (+400ms): CRT TV Turn-On Flicker (~220ms) + Distorted Upside-Down Crash Screen + TVstatic.mp3
+      const tCrash = window.setTimeout(() => {
+        dontTouchPhaseRef.current = 'crash'
+        setDontTouchPhase('crash')
+        soundEngine.playDontTouchSfx('tvStatic')
+      }, 400)
 
-    // Step 4 (+4800ms): Brief cut to black, stop TV static, clear session intro flags, restart to Title Screen!
-    const tRebootBlack = window.setTimeout(() => {
-      soundEngine.stopDontTouchSfx()
-      dontTouchPhaseRef.current = 'rebooting'
-      setDontTouchPhase('rebooting')
-      clearWelcomeSeenThisSession()
-      activeOrdealRef.current = null
-      setActiveOrdeal(null)
-      setActiveWorkEvent(null)
-      setActiveDialogue(null)
-      setUnlockedTiers({})
-      setDontTouchFloor((prev) => pickRandomDepartment(prev))
-      setPhase('loading')
-      if (typeof window !== 'undefined') {
-        window.scrollTo({ top: 0, behavior: 'auto' })
-      }
-    }, 4800)
+      // Step 5 (+3300ms -> ~2.9s crash screen hold): 2-Stage CRT TV Turn-Off Collapse (~340ms)
+      // Stage A (~180ms): vertical squash into bright glowing horizontal line
+      // Stage B (~160ms): horizontal collapse into bright center white dot -> fade to black
+      const tCrtOff = window.setTimeout(() => {
+        dontTouchPhaseRef.current = 'crtOff'
+        setDontTouchPhase('crtOff')
+      }, 3300)
 
-    // Step 5 (+5200ms): Lift blackout to reveal fresh Lobotomy Corp Title Screen
-    const tDone = window.setTimeout(() => {
-      dontTouchPhaseRef.current = 0
-      setDontTouchPhase(0)
-      dontTouchTimersRef.current = []
-    }, 5200)
+      // Step 5b (+3480ms): Cut TVstatic.mp3 dead silent right as Stage B collapses into the center dot
+      const tCutStatic = window.setTimeout(() => {
+        soundEngine.stopDontTouchSfx()
+      }, 3480)
 
-    dontTouchTimersRef.current = [tBlackout, tCrash, tRebootBlack, tDone]
+      // Step 6 (+3660ms): Hold ~400ms on pure black while resetting facility back to the Title Screen
+      const tRebootBlack = window.setTimeout(() => {
+        soundEngine.stopDontTouchSfx()
+        dontTouchPhaseRef.current = 'rebooting'
+        setDontTouchPhase('rebooting')
+        clearWelcomeSeenThisSession()
+        activeOrdealRef.current = null
+        setActiveOrdeal(null)
+        setActiveWorkEvent(null)
+        setActiveDialogue(null)
+        setUnlockedTiers({})
+        setDontTouchFloor((prev) => pickRandomDepartment(prev))
+        setPhase('loading')
+        if (typeof window !== 'undefined') {
+          window.scrollTo({ top: 0, behavior: 'auto' })
+        }
+      }, 3660)
+
+      // Step 7 (+4060ms): Lift blackout to reveal fresh Lobotomy Corp Title Screen
+      const tDone = window.setTimeout(() => {
+        dontTouchPhaseRef.current = 0
+        setDontTouchPhase(0)
+        dontTouchTimersRef.current = []
+      }, 4060)
+
+      dontTouchTimersRef.current = [tCrash, tCrtOff, tCutStatic, tRebootBlack, tDone]
+    })
   }, [clearDontTouchTimers, clearOrdealTimers])
 
   useEffect(() => {

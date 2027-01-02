@@ -13,7 +13,15 @@ import type { BgmTrackId, WorkOutcome } from '../utils/soundEngine'
 
 export type FacilityPhase = 'loading' | 'hub'
 
-export type DontTouchMePhase = 0 | 1 | 2 | 3 | 'blackout' | 'crash' | 'rebooting'
+export type DontTouchMePhase =
+  | 0
+  | 1
+  | 2
+  | 3
+  | 'blackout'
+  | 'crash'
+  | 'crtOff'
+  | 'rebooting'
 
 export type LaverneRemoteAction = 'talk' | 'dance'
 

@@ -55,12 +55,13 @@ export function DontTouchMeOverlay() {
     }
   }, [dontTouchPhase, dontTouchShakeKey])
 
-  // Hide browser scrollbar during full-screen Stage 3 shatter, blackout, and CRT crash
+  // Hide browser scrollbar during full-screen Stage 3 shatter, blackout, CRT crash, and power-off
   useEffect(() => {
     const isBlockingPhase =
       dontTouchPhase === 3 ||
       dontTouchPhase === 'blackout' ||
       dontTouchPhase === 'crash' ||
+      dontTouchPhase === 'crtOff' ||
       dontTouchPhase === 'rebooting'
     if (!isBlockingPhase) return
 
@@ -78,6 +79,8 @@ export function DontTouchMeOverlay() {
   const isStage3 = dontTouchPhase === 3
   const isBlackout = dontTouchPhase === 'blackout' || dontTouchPhase === 'rebooting'
   const isCrash = dontTouchPhase === 'crash'
+  const isCrtOff = dontTouchPhase === 'crtOff'
+  const showCrtMonitor = isCrash || isCrtOff
 
   const crackSrc = isStage1
     ? LOBCORP_ASSETS.dontTouchMe.glassCrack1
@@ -174,7 +177,7 @@ export function DontTouchMeOverlay() {
             }}
           />
 
-          {/* Stage 3 brief red-flash chromatic glitch pulse right before blackout */}
+          {/* Stage 3 faint static tension pulse while DontTouchMe.mp3 voice plays */}
           {isStage3 && (
             <div
               aria-hidden="true"
@@ -197,17 +200,22 @@ export function DontTouchMeOverlay() {
         />
       )}
 
-      {/* CRASH SCREEN: Distorted Upside-Down Bloodstained Lobotomy Corp CRT Screen (matching IMG_1132) */}
-      {isCrash && (
+      {/* CRASH SCREEN + CRT TV TURN-ON FLICKER & 2-STAGE TURN-OFF COLLAPSE */}
+      {showCrtMonitor && (
         <div
           id="dtm-crash-screen"
-          className="fixed inset-0 flex items-center justify-center overflow-hidden bg-[#060504] p-2 sm:p-5"
+          className="fixed inset-0 flex items-center justify-center overflow-hidden bg-[#000000] p-2 sm:p-5"
           role="alert"
           aria-label="Lobotomy Corporation System Crash"
         >
-          {/* Outer vintage chamfered CRT TV bezel matching IMG_1132 */}
+          {/* Animated CRT Cathode-Ray Tube Container:
+              - On `crash`: plays classic CRT turn-on horizontal line expansion + rapid brightness flickers (~220ms)
+              - On `crtOff`: plays 2-stage CRT power-off collapse (vertical squash to white line -> horizontal collapse to center dot -> black) */}
           <div
-            className="relative flex h-full max-h-[94vh] w-full max-w-[1440px] items-center justify-center overflow-hidden border-[6px] border-[#1A1512] bg-[#7D7864] shadow-[inset_0_0_90px_rgba(0,0,0,0.88),0_0_40px_rgba(0,0,0,0.95)]"
+            id="dtm-crt-tube"
+            className={`relative flex h-full max-h-[94vh] w-full max-w-[1440px] items-center justify-center overflow-hidden border-[6px] border-[#1A1512] bg-[#7D7864] shadow-[inset_0_0_90px_rgba(0,0,0,0.88),0_0_40px_rgba(0,0,0,0.95)] will-change-transform ${
+              isCrtOff ? 'animate-dtm-crt-off' : 'animate-dtm-crt-on'
+            }`}
             style={{
               clipPath:
                 'polygon(24px 0, calc(100% - 24px) 0, 100% 24px, 100% calc(100% - 24px), calc(100% - 24px) 100%, 24px 100%, 0 calc(100% - 24px), 0 24px)',
@@ -229,7 +237,7 @@ export function DontTouchMeOverlay() {
               className="pointer-events-none absolute h-[58vmin] w-[58vmin] rounded-full border-[32px] border-[#66614E]/35"
             />
 
-            {/* Main Upside-Down Crash Content (with live CRT horizontal jitter!) */}
+            {/* Main Upside-Down Crash Content (with live CRT horizontal jitter) */}
             <div className="animate-dtm-tv-jitter relative z-20 flex flex-col items-center justify-center px-6 text-center">
               {/* Upside-down weathered crimson tagline & LOBOTOMY CORP header matching IMG_1132 */}
               <div
@@ -260,22 +268,24 @@ export function DontTouchMeOverlay() {
               />
             </div>
 
-            {/* Real Blood Splatter (Bottom-Left) from CameraFilterPack_AAA_Blood_Hit1 */}
+            {/* Clean Border-Free Organic Blood Splatter (Bottom-Left) blended naturally via multiply */}
             <img
+              id="dtm-blood-bl"
               src={assetUrl(LOBCORP_ASSETS.dontTouchMe.crashBloodSplatter)}
               alt=""
               aria-hidden="true"
               draggable={false}
-              className="pointer-events-none absolute -bottom-4 left-4 z-25 h-[36vmin] max-h-[300px] w-auto rotate-[38deg] object-contain opacity-88 mix-blend-multiply sm:left-10"
+              className="pointer-events-none absolute bottom-3 left-4 z-25 h-[34vmin] max-h-[290px] w-auto object-contain opacity-88 mix-blend-multiply sm:bottom-5 sm:left-8"
             />
 
-            {/* Real Blood Splatter (Upper-Right) from CameraFilterPack_AAA_Blood_Hit1 */}
+            {/* Clean Border-Free Organic Blood Splatter (Upper-Right) blended naturally via multiply */}
             <img
+              id="dtm-blood-ur"
               src={assetUrl(LOBCORP_ASSETS.dontTouchMe.crashBloodSplatter)}
               alt=""
               aria-hidden="true"
               draggable={false}
-              className="pointer-events-none absolute top-4 right-4 z-25 h-[26vmin] max-h-[210px] w-auto -rotate-[145deg] object-contain opacity-80 mix-blend-multiply sm:right-12"
+              className="pointer-events-none absolute top-4 right-5 z-25 h-[22vmin] max-h-[190px] w-auto -scale-x-100 rotate-[165deg] object-contain opacity-80 mix-blend-multiply sm:top-6 sm:right-10"
             />
 
             {/* Real Extracted TV Static Noise Texture (`환상체탈출노이즈_00000`) with animated CRT flicker */}
@@ -306,6 +316,23 @@ export function DontTouchMeOverlay() {
               }}
             />
           </div>
+
+          {/* CRT Power-On initial bright horizontal phosphor flash line */}
+          {isCrash && (
+            <div
+              aria-hidden="true"
+              className="animate-dtm-crt-on-flash pointer-events-none fixed top-1/2 left-1/2 z-50 h-[3px] w-[90%] -translate-x-1/2 -translate-y-1/2 bg-white shadow-[0_0_24px_8px_rgba(255,255,255,0.92)]"
+            />
+          )}
+
+          {/* CRT Power-Off 2-stage glowing phosphor horizontal line -> piercing center white dot */}
+          {isCrtOff && (
+            <div
+              id="dtm-crt-off-dot"
+              aria-hidden="true"
+              className="animate-dtm-crt-off-dot pointer-events-none fixed top-1/2 left-1/2 z-50 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white"
+            />
+          )}
         </div>
       )}
     </div>
