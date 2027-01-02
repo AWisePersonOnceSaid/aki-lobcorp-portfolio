@@ -631,6 +631,55 @@ class FacilitySoundEngine {
     this.playTone(220, 0.08, 'sine', 0.03, 0)
     this.playTone(410, 0.09, 'triangle', 0.026, 0.045)
   }
+
+  /** Crunchy Lobotomy Corp Mood-Down WARNING glitch + brief klaxon burst (Event 1) */
+  playWarningGlitch() {
+    if (this.isMuted) return
+    const ctx = this.getContext()
+    if (!ctx) return
+
+    // Rapid harsh klaxon-glitch pulses
+    this.playTone(880, 0.07, 'sawtooth', 0.055, 0)
+    this.playTone(220, 0.11, 'square', 0.06, 0.05)
+    this.playTone(640, 0.08, 'sawtooth', 0.05, 0.16)
+    this.playTone(185, 0.16, 'sawtooth', 0.065, 0.24)
+    this.playTone(520, 0.07, 'square', 0.048, 0.44)
+    this.playTone(146, 0.24, 'sawtooth', 0.06, 0.52)
+
+    // Short filtered white-noise static glitch burst
+    try {
+      const dur = 0.42
+      const sampleCount = Math.floor(ctx.sampleRate * dur)
+      const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate)
+      const data = buffer.getChannelData(0)
+      for (let i = 0; i < sampleCount; i++) {
+        // Choppy stepped digital glitch envelope
+        const gate = Math.sin((i / sampleCount) * Math.PI * 14) > -0.2 ? 1 : 0.15
+        data[i] = (Math.random() * 2 - 1) * gate
+      }
+      const src = ctx.createBufferSource()
+      src.buffer = buffer
+
+      const filter = ctx.createBiquadFilter()
+      filter.type = 'bandpass'
+      filter.frequency.value = 1450
+      filter.Q.value = 1.4
+
+      const gain = ctx.createGain()
+      const now = ctx.currentTime
+      gain.gain.setValueAtTime(0.001, now)
+      gain.gain.linearRampToValueAtTime(0.09, now + 0.02)
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dur)
+
+      src.connect(filter)
+      filter.connect(gain)
+      gain.connect(ctx.destination)
+      src.start(now)
+      src.stop(now + dur + 0.02)
+    } catch {
+      // ignore audio context errors
+    }
+  }
 }
 
 export const soundEngine = new FacilitySoundEngine()

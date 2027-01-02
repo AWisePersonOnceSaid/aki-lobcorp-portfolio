@@ -15,6 +15,8 @@ export type FacilityPhase = 'loading' | 'hub'
 
 export type DontTouchMePhase =
   | 0
+  | 'warning'
+  | 'allDie'
   | 1
   | 2
   | 3
@@ -23,7 +25,7 @@ export type DontTouchMePhase =
   | 'crtOff'
   | 'rebooting'
 
-export type LaverneRemoteAction = 'talk' | 'dance'
+export type LaverneRemoteAction = 'talk' | 'dance' | 'panic' | 'death'
 
 export interface LaverneCommand {
   id: number
@@ -98,6 +100,7 @@ export interface FacilityContextValue extends DeviceState {
   dontTouchFloor: DepartmentId
   dontTouchPhase: DontTouchMePhase
   dontTouchShakeKey: number
+  dontTouchAnimKey: number
   hasAutoOrdealFired: boolean
   toggleSoundMuted: () => void
   selectBgmTrack: (track: BgmTrackId) => void
@@ -107,7 +110,9 @@ export interface FacilityContextValue extends DeviceState {
   togglePlainMode: () => void
   toggleShowSprite: () => void
   dispatchLaverneAction: (action: LaverneRemoteAction) => void
-  triggerDontTouchMe: () => void
+  triggerLavernePanic: () => void
+  triggerLaverneDeath: () => void
+  triggerDontTouchMe: (forcedEvent?: 1 | 2 | 3) => void
   startDay: () => void
   enterPlainPortfolio: () => void
   rebootFacility: () => void

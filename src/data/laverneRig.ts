@@ -35,7 +35,16 @@ export type LavernePartId =
   | 'lower_arm_r'
   | 'front_hair'
 
-export type LaverneState = 'IDLE' | 'WALK' | 'DRAG' | 'WORK' | 'TALK' | 'ATTACK' | 'DANCE'
+export type LaverneState =
+  | 'IDLE'
+  | 'WALK'
+  | 'DRAG'
+  | 'WORK'
+  | 'TALK'
+  | 'ATTACK'
+  | 'DANCE'
+  | 'PANIC'
+  | 'DEATH'
 export type WeaponCombatPhase = 'holstered' | 'drawing' | 'aiming' | 'holstering'
 
 export type LaverneEyeVariant = 'open' | 'closed' | 'battle'

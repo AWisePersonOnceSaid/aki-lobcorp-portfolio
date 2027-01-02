@@ -142,6 +142,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
   const [dontTouchFloor, setDontTouchFloor] = useState<DepartmentId>(() => pickRandomDepartment())
   const [dontTouchPhase, setDontTouchPhase] = useState<DontTouchMePhase>(0)
   const [dontTouchShakeKey, setDontTouchShakeKey] = useState<number>(0)
+  const [dontTouchAnimKey, setDontTouchAnimKey] = useState<number>(0)
   const hasAutoOrdealFired = false
 
   const bannerTimerRef = useRef<number | null>(null)
@@ -345,12 +346,26 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const dispatchLaverneAction = useCallback((action: LaverneRemoteAction) => {
-    if (!soundMutedRef.current) {
+    if (!soundMutedRef.current && (action === 'talk' || action === 'dance')) {
       soundEngine.playClick()
     }
     setLaverneCommand({
       id: Date.now() + Math.random(),
       action,
+    })
+  }, [])
+
+  const triggerLavernePanic = useCallback(() => {
+    setLaverneCommand({
+      id: Date.now() + Math.random(),
+      action: 'panic',
+    })
+  }, [])
+
+  const triggerLaverneDeath = useCallback(() => {
+    setLaverneCommand({
+      id: Date.now() + Math.random(),
+      action: 'death',
     })
   }, [])
 
@@ -372,110 +387,160 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
     soundEngine.stopDontTouchSfx()
   }, [clearDontTouchTimers])
 
-  const triggerDontTouchMe = useCallback(() => {
-    // Completely disabled in Plain Portfolio Mode (Low Stimulation)
-    if (plainModeRef.current) return
+  const triggerDontTouchMe = useCallback(
+    (forcedEvent?: 1 | 2 | 3) => {
+      // Completely disabled in Plain Portfolio Mode (Low Stimulation)
+      if (plainModeRef.current) return
 
-    const cur = dontTouchPhaseRef.current
-    // Ignore extra clicks once the Click 3 crash sequence is underway
-    if (
-      cur === 3 ||
-      cur === 'blackout' ||
-      cur === 'crash' ||
-      cur === 'crtOff' ||
-      cur === 'rebooting'
-    ) {
-      return
-    }
+      const cur = dontTouchPhaseRef.current
+      // Ignore extra clicks while any non-interruptible Don't Touch Me event cutscene is actively running
+      if (
+        cur === 'warning' ||
+        cur === 'allDie' ||
+        cur === 3 ||
+        cur === 'blackout' ||
+        cur === 'crash' ||
+        cur === 'crtOff' ||
+        cur === 'rebooting'
+      ) {
+        return
+      }
 
-    if (cur === 0) {
-      dontTouchPhaseRef.current = 1
-      setDontTouchPhase(1)
-      setDontTouchShakeKey((k) => k + 1)
-      soundEngine.playDontTouchSfx('glass1')
-      return
-    }
+      // Fresh click: randomly roll 1 of 3 iconic Lobotomy Corp events!
+      // (If already mid-way through Event 3's 3-click glass crack at cur === 1 or 2, keep advancing Event 3!)
+      if (cur === 0) {
+        const outcome: 1 | 2 | 3 =
+          forcedEvent ?? ((Math.floor(Math.random() * 3) + 1) as 1 | 2 | 3)
 
-    if (cur === 1) {
-      dontTouchPhaseRef.current = 2
-      setDontTouchPhase(2)
-      setDontTouchShakeKey((k) => k + 1)
-      soundEngine.playDontTouchSfx('glass2')
-      return
-    }
+        // EVENT 1 — WARNING (Mood Down): Fast full-screen WebP (~2.02s), red flash + glitch SFX, Laverne Panic, NO site reset
+        if (outcome === 1) {
+          clearDontTouchTimers()
+          dontTouchPhaseRef.current = 'warning'
+          setDontTouchPhase('warning')
+          setDontTouchAnimKey((k) => k + 1)
+          setDontTouchShakeKey((k) => k + 1)
+          soundEngine.playWarningGlitch()
+          triggerLavernePanic()
 
-    // CLICK 3: Full Containment Breach / Facility Crash Sequence
-    clearDontTouchTimers()
-    clearOrdealTimers()
-    soundEngine.cutAllMusicImmediately()
-    setBgmTrack('neutral')
-
-    // Prime TVstatic.mp3 inside this user gesture so delayed CRT turn-on playback never gets blocked
-    soundEngine.primeDontTouchSfx('tvStatic')
-
-    // Step 1: Violent shake + Stage 3 full shattered screen + BrokenGlassEffect3.mp3
-    // Keep Stage 3 shattered screen visible while DontTouchMe.mp3 plays in full!
-    dontTouchPhaseRef.current = 3
-    setDontTouchPhase(3)
-    setDontTouchShakeKey((k) => k + 1)
-    soundEngine.playDontTouchSfx('glass3')
-
-    // Step 2: Play DontTouchMe.mp3 and wait for its `ended` event (with safe fallback) BEFORE blacking out
-    dontTouchVoiceCancelRef.current = soundEngine.playDontTouchVoice(() => {
-      dontTouchVoiceCancelRef.current = null
-
-      // Step 3: ONLY AFTER DontTouchMe.mp3 finishes -> snap to pure pitch black for 400ms
-      dontTouchPhaseRef.current = 'blackout'
-      setDontTouchPhase('blackout')
-
-      // Step 4 (+400ms): CRT TV Turn-On Flicker (~220ms) + Distorted Upside-Down Crash Screen + TVstatic.mp3
-      const tCrash = window.setTimeout(() => {
-        dontTouchPhaseRef.current = 'crash'
-        setDontTouchPhase('crash')
-        soundEngine.playDontTouchSfx('tvStatic')
-      }, 400)
-
-      // Step 5 (+3300ms -> ~2.9s crash screen hold): 2-Stage CRT TV Turn-Off Collapse (~340ms)
-      // Stage A (~180ms): vertical squash into bright glowing horizontal line
-      // Stage B (~160ms): horizontal collapse into bright center white dot -> fade to black
-      const tCrtOff = window.setTimeout(() => {
-        dontTouchPhaseRef.current = 'crtOff'
-        setDontTouchPhase('crtOff')
-      }, 3300)
-
-      // Step 5b (+3480ms): Cut TVstatic.mp3 dead silent right as Stage B collapses into the center dot
-      const tCutStatic = window.setTimeout(() => {
-        soundEngine.stopDontTouchSfx()
-      }, 3480)
-
-      // Step 6 (+3660ms): Hold ~400ms on pure black while resetting facility back to the Title Screen
-      const tRebootBlack = window.setTimeout(() => {
-        soundEngine.stopDontTouchSfx()
-        dontTouchPhaseRef.current = 'rebooting'
-        setDontTouchPhase('rebooting')
-        clearWelcomeSeenThisSession()
-        activeOrdealRef.current = null
-        setActiveOrdeal(null)
-        setActiveWorkEvent(null)
-        setActiveDialogue(null)
-        setUnlockedTiers({})
-        setDontTouchFloor((prev) => pickRandomDepartment(prev))
-        setPhase('loading')
-        if (typeof window !== 'undefined') {
-          window.scrollTo({ top: 0, behavior: 'auto' })
+          const tClearWarning = window.setTimeout(() => {
+            dontTouchPhaseRef.current = 0
+            setDontTouchPhase(0)
+            dontTouchTimersRef.current = []
+          }, 2060)
+          dontTouchTimersRef.current = [tClearWarning]
+          return
         }
-      }, 3660)
 
-      // Step 7 (+4060ms): Lift blackout to reveal fresh Lobotomy Corp Title Screen
-      const tDone = window.setTimeout(() => {
-        dontTouchPhaseRef.current = 0
-        setDontTouchPhase(0)
-        dontTouchTimersRef.current = []
-      }, 4060)
+        // EVENT 2 — ALL AGENTS DIE: Moderate-speed blood-drip WebP (~3.23s) + DontTouchMe.mp3 + triggerLaverneDeath, NO site reset
+        if (outcome === 2) {
+          clearDontTouchTimers()
+          dontTouchPhaseRef.current = 'allDie'
+          setDontTouchPhase('allDie')
+          setDontTouchAnimKey((k) => k + 1)
+          setDontTouchShakeKey((k) => k + 1)
+          soundEngine.playDontTouchSfx('dontTouchMe')
+          triggerLaverneDeath()
 
-      dontTouchTimersRef.current = [tCrash, tCrtOff, tCutStatic, tRebootBlack, tDone]
-    })
-  }, [clearDontTouchTimers, clearOrdealTimers])
+          const tClearAllDie = window.setTimeout(() => {
+            dontTouchPhaseRef.current = 0
+            setDontTouchPhase(0)
+            dontTouchTimersRef.current = []
+          }, 3300)
+          dontTouchTimersRef.current = [tClearAllDie]
+          return
+        }
+
+        // EVENT 3 (Click 1 of 3) — Stage 1 Glass Crack
+        dontTouchPhaseRef.current = 1
+        setDontTouchPhase(1)
+        setDontTouchShakeKey((k) => k + 1)
+        soundEngine.playDontTouchSfx('glass1')
+        return
+      }
+
+      // EVENT 3 (Click 2 of 3) — Stage 2 Heavier Glass Crack
+      if (cur === 1) {
+        dontTouchPhaseRef.current = 2
+        setDontTouchPhase(2)
+        setDontTouchShakeKey((k) => k + 1)
+        soundEngine.playDontTouchSfx('glass2')
+        return
+      }
+
+      // EVENT 3 (Click 3 of 3): Full Containment Breach / Facility Crash Sequence
+      clearDontTouchTimers()
+      clearOrdealTimers()
+      soundEngine.cutAllMusicImmediately()
+      setBgmTrack('neutral')
+
+      // Prime TVstatic.mp3 inside this user gesture so delayed CRT turn-on playback never gets blocked
+      soundEngine.primeDontTouchSfx('tvStatic')
+
+      // Step 1: Violent shake + Stage 3 full shattered screen + BrokenGlassEffect3.mp3
+      // Keep Stage 3 shattered screen visible while DontTouchMe.mp3 plays in full!
+      dontTouchPhaseRef.current = 3
+      setDontTouchPhase(3)
+      setDontTouchShakeKey((k) => k + 1)
+      soundEngine.playDontTouchSfx('glass3')
+
+      // Step 2: Play DontTouchMe.mp3 and wait for its `ended` event (with safe fallback) BEFORE blacking out
+      dontTouchVoiceCancelRef.current = soundEngine.playDontTouchVoice(() => {
+        dontTouchVoiceCancelRef.current = null
+
+        // Step 3: ONLY AFTER DontTouchMe.mp3 finishes -> snap to pure pitch black for 400ms
+        dontTouchPhaseRef.current = 'blackout'
+        setDontTouchPhase('blackout')
+
+        // Step 4 (+400ms): CRT TV Turn-On Flicker (~220ms) + Distorted Upside-Down Crash Screen + TVstatic.mp3
+        const tCrash = window.setTimeout(() => {
+          dontTouchPhaseRef.current = 'crash'
+          setDontTouchPhase('crash')
+          soundEngine.playDontTouchSfx('tvStatic')
+        }, 400)
+
+        // Step 5 (+3300ms -> ~2.9s crash screen hold): 2-Stage CRT TV Turn-Off Collapse (~340ms)
+        // Stage A (~180ms): vertical squash into bright glowing horizontal line
+        // Stage B (~160ms): horizontal collapse into bright center white dot -> fade to black
+        const tCrtOff = window.setTimeout(() => {
+          dontTouchPhaseRef.current = 'crtOff'
+          setDontTouchPhase('crtOff')
+        }, 3300)
+
+        // Step 5b (+3480ms): Cut TVstatic.mp3 dead silent right as Stage B collapses into the center dot
+        const tCutStatic = window.setTimeout(() => {
+          soundEngine.stopDontTouchSfx()
+        }, 3480)
+
+        // Step 6 (+3660ms): Hold ~400ms on pure black while resetting facility back to the Title Screen
+        const tRebootBlack = window.setTimeout(() => {
+          soundEngine.stopDontTouchSfx()
+          dontTouchPhaseRef.current = 'rebooting'
+          setDontTouchPhase('rebooting')
+          clearWelcomeSeenThisSession()
+          activeOrdealRef.current = null
+          setActiveOrdeal(null)
+          setActiveWorkEvent(null)
+          setActiveDialogue(null)
+          setUnlockedTiers({})
+          setDontTouchFloor((prev) => pickRandomDepartment(prev))
+          setPhase('loading')
+          if (typeof window !== 'undefined') {
+            window.scrollTo({ top: 0, behavior: 'auto' })
+          }
+        }, 3660)
+
+        // Step 7 (+4060ms): Lift blackout to reveal fresh Lobotomy Corp Title Screen
+        const tDone = window.setTimeout(() => {
+          dontTouchPhaseRef.current = 0
+          setDontTouchPhase(0)
+          dontTouchTimersRef.current = []
+        }, 4060)
+
+        dontTouchTimersRef.current = [tCrash, tCrtOff, tCutStatic, tRebootBlack, tDone]
+      })
+    },
+    [clearDontTouchTimers, clearOrdealTimers, triggerLaverneDeath, triggerLavernePanic],
+  )
 
   useEffect(() => {
     return () => {
@@ -724,6 +789,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       dontTouchFloor,
       dontTouchPhase,
       dontTouchShakeKey,
+      dontTouchAnimKey,
       hasAutoOrdealFired,
       toggleSoundMuted,
       selectBgmTrack,
@@ -744,6 +810,8 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       openAngelaBriefing,
       closeDialogue,
       dispatchLaverneAction,
+      triggerLavernePanic,
+      triggerLaverneDeath,
       triggerDontTouchMe,
       playSfx,
       refreshPortfolioData,
@@ -768,6 +836,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       dontTouchFloor,
       dontTouchPhase,
       dontTouchShakeKey,
+      dontTouchAnimKey,
       hasAutoOrdealFired,
       toggleSoundMuted,
       selectBgmTrack,
@@ -788,6 +857,8 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       openAngelaBriefing,
       closeDialogue,
       dispatchLaverneAction,
+      triggerLavernePanic,
+      triggerLaverneDeath,
       triggerDontTouchMe,
       playSfx,
       refreshPortfolioData,

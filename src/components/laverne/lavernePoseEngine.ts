@@ -76,6 +76,8 @@ export interface PoseInput {
   dropFactor?: number
   /** Randomized talking pose variation: 1 = Thinking Pose (with battle eyes), 2 = Subtle Talk Gesture */
   talkVariant?: LaverneTalkVariant
+  /** Elapsed ms inside the current state (used for one-shot collapse animations like DEATH) */
+  stateElapsedMs?: number
 }
 
 function smoothstep(t: number): number {
@@ -195,7 +197,82 @@ export function computeLavernePose(input: PoseInput): RigPoseMap {
     recoilAmount,
     dropFactor = 0,
     talkVariant = 1,
+    stateElapsedMs = 0,
   } = input
+
+  if (state === 'DEATH') {
+    // 2-stage collapse:
+    // 0..140ms: sharp fatal shock stagger backward
+    // 140..500ms: drops sideways onto the facility floor and lies limp
+    const shockT = smoothstep(Math.min(1, stateElapsedMs / 140))
+    const fallT = smoothstep(Math.max(0, Math.min(1, (stateElapsedMs - 120) / 360)))
+    const settleBounce =
+      stateElapsedMs > 460 && stateElapsedMs < 640
+        ? Math.sin(((stateElapsedMs - 460) / 180) * Math.PI) * -7
+        : 0
+
+    const torsoRot = lerp(0, -14, shockT) * (1 - fallT) + lerp(0, -86, fallT)
+    const torsoTy = lerp(0, -16, shockT) * (1 - fallT) + lerp(0, 128, fallT) + settleBounce
+    const torsoTx = lerp(0, -12, shockT) * (1 - fallT) + lerp(0, -28, fallT)
+
+    return {
+      torso: { tx: torsoTx, ty: torsoTy, rot: torsoRot },
+      weapon: { tx: 0, ty: 0, rot: lerp(0, 22, fallT) },
+      cloak_l: { tx: 0, ty: 0, rot: 0 },
+      cloak_r: { tx: 0, ty: 0, rot: 0 },
+      head: { rot: lerp(0, -22, shockT) * (1 - fallT) + lerp(0, -16, fallT) },
+      back_hair: { rot: lerp(0, 18, fallT) },
+      front_hair: { rot: 0 },
+      upper_arm_l: { rot: lerp(0, 48, shockT) * (1 - fallT) + lerp(0, 68, fallT) },
+      lower_arm_l: { rot: lerp(0, 18, fallT) },
+      hand_l: { rot: lerp(0, 14, fallT) },
+      upper_arm_r: { rot: lerp(0, -54, shockT) * (1 - fallT) + lerp(0, -22, fallT) },
+      lower_arm_r: { rot: lerp(0, -28, fallT) },
+      hand_r: { rot: lerp(0, -12, fallT) },
+      upper_leg_l: { rot: lerp(0, 16, fallT) },
+      lower_leg_l: { rot: lerp(0, 18, fallT) },
+      upper_leg_r: { rot: lerp(0, -12, fallT) },
+      lower_leg_r: { rot: lerp(0, 14, fallT) },
+    }
+  }
+
+  if (state === 'PANIC') {
+    // Classic Lobotomy Corp SP-0 mental breakdown: frantic shivering, hunched posture, hands clutching temples
+    const shiver = Math.sin(t * 44)
+    const jitter = Math.cos(t * 31)
+    const tremble = Math.sin(t * 17)
+
+    return {
+      torso: {
+        tx: shiver * 4.5,
+        ty: 10 + Math.abs(tremble) * 5,
+        rot: 7 + jitter * 4.5,
+      },
+      weapon: { tx: 0, ty: 0, rot: 0 },
+      cloak_l: { tx: 0, ty: 0, rot: 0 },
+      cloak_r: { tx: 0, ty: 0, rot: 0 },
+      head: {
+        tx: -shiver * 3.5,
+        ty: 4 + jitter * 2,
+        rot: -10 + shiver * 7,
+        scaleX: 1.03 + shiver * 0.02,
+        scaleY: 0.96 - shiver * 0.02,
+      },
+      back_hair: { rot: shiver * 6 },
+      front_hair: { rot: 0 },
+      // Both arms clutch upward toward her head/temples in panic!
+      upper_arm_l: { tx: 4, ty: -6, rot: 92 + shiver * 7 },
+      lower_arm_l: { rot: 74 + jitter * 9 },
+      hand_l: { rot: 12 + shiver * 8 },
+      upper_arm_r: { tx: -4, ty: -6, rot: -96 + jitter * 7 },
+      lower_arm_r: { rot: -78 + shiver * 9 },
+      hand_r: { rot: -12 + jitter * 8 },
+      upper_leg_l: { rot: -8 + shiver * 4 },
+      lower_leg_l: { rot: 12 - shiver * 4 },
+      upper_leg_r: { rot: 8 - jitter * 4 },
+      lower_leg_r: { rot: 10 + jitter * 4 },
+    }
+  }
 
   if (state === 'DRAG') {
     const swing = Math.max(-34, Math.min(34, pendulumDeg))

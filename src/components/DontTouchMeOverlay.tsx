@@ -3,26 +3,39 @@ import { useFacility } from '../context/useFacility'
 import { LOBCORP_ASSETS } from '../data/portfolioData'
 import { assetUrl } from '../utils/assetUrl'
 
+function resolveAnimatedSrc(path: string, animKey: number): string {
+  const resolved = assetUrl(path)
+  if (resolved.startsWith('data:')) return resolved
+  return `${resolved}?run=${animKey}`
+}
+
 /**
- * Full-screen Lobotomy Corporation "Don't Touch Me" (O-05-47) progressive glass-crack
- * & facility crash overlay composited strictly from real extracted game assets:
- * - Stage 1 (Click 1): Sharp shake + Stage 1 crack (`pointer-events: none`) with subtle glass refraction
- * - Stage 2 (Click 2): Stronger shake + Stage 2 heavier crack (`pointer-events: none`)
- * - Stage 3 (Click 3): Violent shake + Stage 3 full shattered screen (~0.8s, blocks clicks)
- * - Blackout: Pure pitch black (`z-[99999]`, ~1.0s) while `DontTouchMe.mp3` plays
- * - Crash Screen: Upside-down bloodstained Lobotomy Corp CRT crash screen (`IMG_1132`) with
- *   real inverted Brain-L logo, real blood splatters, animated CRT static/scanlines (`TVstatic.mp3`, ~3.0s)
- * - Rebooting: Brief cut to black before cleanly restarting back to the L-Corp Title Screen
+ * Full-screen Lobotomy Corporation "Don't Touch Me" (O-05-47) 3-event overlay:
+ * - Event 1 (`warning`): Fast Mood-Down WARNING animated WebP (~2.02s, red flash, does NOT reset site)
+ * - Event 2 (`allDie`): All Agents Die animated WebP (~3.23s, blood vignette, triggers Laverne death, does NOT reset site)
+ * - Event 3 (3-click glass shatter & CRT crash):
+ *   - Stage 1 (Click 1): Sharp shake + Stage 1 crack (`pointer-events: none`) with subtle glass refraction
+ *   - Stage 2 (Click 2): Stronger shake + Stage 2 heavier crack (`pointer-events: none`)
+ *   - Stage 3 (Click 3): Violent shake + Stage 3 full shattered screen while `DontTouchMe.mp3` finishes
+ *   - Blackout: Pure pitch black (`z-[99999]`, ~0.4s)
+ *   - Crash Screen: CRT power-on flicker -> Upside-down bloodstained Lobotomy Corp screen (`TVstatic.mp3`)
+ *   - CRT Off: 2-stage vertical-line -> white center-dot collapse -> cut static -> 0.4s black -> restart
  */
 export function DontTouchMeOverlay() {
-  const { dontTouchPhase, dontTouchShakeKey } = useFacility()
+  const { dontTouchPhase, dontTouchShakeKey, dontTouchAnimKey } = useFacility()
   const [shakeLevel, setShakeLevel] = useState<0 | 1 | 2 | 3>(0)
 
   // Trigger timed impact screen shake on `#facility-shell-root` whenever a click lands
   useEffect(() => {
     if (dontTouchShakeKey === 0) return
     const level: 0 | 1 | 2 | 3 =
-      dontTouchPhase === 1 ? 1 : dontTouchPhase === 2 ? 2 : dontTouchPhase === 3 ? 3 : 0
+      dontTouchPhase === 1 || dontTouchPhase === 'warning'
+        ? 1
+        : dontTouchPhase === 2 || dontTouchPhase === 'allDie'
+          ? 2
+          : dontTouchPhase === 3
+            ? 3
+            : 0
     if (level === 0) return
 
     const durationMs = level === 1 ? 340 : level === 2 ? 460 : 780
@@ -74,6 +87,8 @@ export function DontTouchMeOverlay() {
 
   if (dontTouchPhase === 0) return null
 
+  const isWarning = dontTouchPhase === 'warning'
+  const isAllDie = dontTouchPhase === 'allDie'
   const isStage1 = dontTouchPhase === 1
   const isStage2 = dontTouchPhase === 2
   const isStage3 = dontTouchPhase === 3
@@ -99,9 +114,59 @@ export function DontTouchMeOverlay() {
       className="fixed inset-0 select-none"
       style={{
         zIndex: isStage1 || isStage2 ? 9000 : 99999,
-        pointerEvents: isStage1 || isStage2 ? 'none' : 'auto',
+        pointerEvents: isStage1 || isStage2 || isWarning || isAllDie ? 'none' : 'auto',
       }}
     >
+      {/* EVENT 1 — WARNING (Mood Down): Fast full-screen official WebP + brief red warning flash */}
+      {isWarning && (
+        <div
+          id="dtm-warning-overlay"
+          className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[#1A0305]/28"
+        >
+          {/* Brief red warning vignette flash */}
+          <div
+            aria-hidden="true"
+            className="animate-dtm-warning-flash pointer-events-none absolute inset-0"
+            style={{
+              background:
+                'radial-gradient(ellipse at center, rgba(230,30,42,0.18) 0%, rgba(230,30,42,0.52) 100%)',
+              boxShadow: 'inset 0 0 90px rgba(230,30,42,0.85)',
+            }}
+          />
+          <img
+            id="dtm-warning-anim"
+            key={`warn-${dontTouchAnimKey}`}
+            src={resolveAnimatedSrc(LOBCORP_ASSETS.dontTouchMe.warningAnim, dontTouchAnimKey)}
+            alt="WARNING — Facility Mood Down"
+            draggable={false}
+            className="relative z-10 h-full w-full object-cover"
+          />
+        </div>
+      )}
+
+      {/* EVENT 2 — ALL AGENTS DIE: Moderate-speed official blood-drip WebP full-screen */}
+      {isAllDie && (
+        <div
+          id="dtm-all-die-overlay"
+          className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[#120204]/32"
+        >
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0"
+            style={{
+              boxShadow: 'inset 0 0 120px rgba(140, 8, 16, 0.85)',
+            }}
+          />
+          <img
+            id="dtm-all-die-anim"
+            key={`die-${dontTouchAnimKey}`}
+            src={resolveAnimatedSrc(LOBCORP_ASSETS.dontTouchMe.allDieAnim, dontTouchAnimKey)}
+            alt="All Agents Deceased"
+            draggable={false}
+            className="relative z-10 h-full w-full object-cover"
+          />
+        </div>
+      )}
       {/* Hidden SVG feDisplacementMap glass-refraction filter powered by real CameraFilterPack_Broken_Screen1 */}
       {(isStage1 || isStage2 || isStage3) && (
         <svg aria-hidden="true" className="pointer-events-none absolute h-0 w-0 overflow-hidden">
