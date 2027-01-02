@@ -17,6 +17,32 @@ export type GalleryCategory = string
 
 export const DEFAULT_GALLERY_CATEGORIES: string[] = ['Chibi', 'Sketches', 'Animation', '3D']
 
+export interface AudioMixConfig {
+  master: number
+  bgm_neutral: number
+  bgm_warning: number
+  ui_clicks: number
+  sfx_glass: number
+  sfx_warning_click: number
+  sfx_all_die: number
+  sfx_dont_touch_me: number
+  sfx_tv_static: number
+}
+
+export type AudioMixKey = keyof AudioMixConfig
+
+export const DEFAULT_AUDIO_MIX: AudioMixConfig = {
+  master: 0.35,
+  bgm_neutral: 0.55,
+  bgm_warning: 0.55,
+  ui_clicks: 0.85,
+  sfx_glass: 0.65,
+  sfx_warning_click: 0.7,
+  sfx_all_die: 0.6,
+  sfx_dont_touch_me: 0.25,
+  sfx_tv_static: 0.35,
+}
+
 export type DepartmentId =
   | 'control'
   | 'information'
@@ -140,6 +166,7 @@ export interface PortfolioDataset {
   termsOfService: TermsOfService
   socials: SocialLinkItem[]
   galleryCategories: string[]
+  audioMix: AudioMixConfig
   gallery: GalleryItem[]
   angelaWelcome: string[]
   laverneDialogues: {
@@ -250,6 +277,7 @@ export const GALLERY_CATEGORIES: GalleryCategory[] = [
 
 export const PORTFOLIO_DATA: PortfolioDataset = {
   galleryCategories: [...DEFAULT_GALLERY_CATEGORIES],
+  audioMix: { ...DEFAULT_AUDIO_MIX },
   profile: {
     artistName: 'Aki Sato',
     creditHandle: 'Sxtx_Sat0',

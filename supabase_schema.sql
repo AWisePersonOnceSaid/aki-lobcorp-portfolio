@@ -40,6 +40,19 @@ alter table public.site_settings
 alter table public.site_settings
   add column if not exists gallery_categories jsonb not null default '["Chibi", "Sketches", "Animation", "3D"]'::jsonb;
 
+alter table public.site_settings
+  add column if not exists audio_mix jsonb not null default '{
+    "master": 0.35,
+    "bgm_neutral": 0.55,
+    "bgm_warning": 0.55,
+    "ui_clicks": 0.85,
+    "sfx_glass": 0.65,
+    "sfx_warning_click": 0.70,
+    "sfx_all_die": 0.60,
+    "sfx_dont_touch_me": 0.25,
+    "sfx_tv_static": 0.35
+  }'::jsonb;
+
 -- Commission pricing tiers (ZAYIN / TETH / HE / WAW / ALEPH Containment Units)
 create table if not exists public.pricing_tiers (
   id text primary key default gen_random_uuid()::text,

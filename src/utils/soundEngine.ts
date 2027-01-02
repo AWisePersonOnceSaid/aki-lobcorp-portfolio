@@ -1,23 +1,12 @@
+import { DEFAULT_AUDIO_MIX, type AudioMixConfig, type AudioMixKey } from '../data/portfolioData'
 import { assetUrl } from './assetUrl'
 
 export type WorkOutcome = 'GOOD' | 'NORMAL' | 'BAD'
 export type BgmTrackId = 'neutral' | 'ordeal'
 
-export const DEFAULT_MASTER_VOLUME = 0.25
+export const DEFAULT_MASTER_VOLUME = DEFAULT_AUDIO_MIX.master
 
-/**
- * Per-category relative gain multipliers applied against `masterVolume`.
- * All MP3 assets are normalized to ~-18 LUFS so these multipliers keep BGM,
- * impact/voice SFX, static noise, and synthesized UI blips cleanly balanced.
- */
-export const AUDIO_CATEGORY_GAINS = {
-  bgm: 0.65,
-  sfx: 0.75,
-  tvStatic: 0.45,
-  ui: 0.35,
-} as const
-
-export type AudioCategory = keyof typeof AUDIO_CATEGORY_GAINS
+export type MixChannelKey = Exclude<AudioMixKey, 'master'>
 
 type DtmSfxKind =
   | 'glass1'
@@ -31,7 +20,12 @@ type DtmSfxKind =
 
 interface DtmAudioEntry {
   audio: HTMLAudioElement
-  category: 'sfx' | 'tvStatic'
+  channel: MixChannelKey
+}
+
+function clamp01(value: number): number {
+  if (!Number.isFinite(value)) return 0
+  return Math.max(0, Math.min(1, value))
 }
 
 /**
@@ -40,7 +34,8 @@ interface DtmAudioEntry {
  * Don't Touch Me `.mp3` SFX (`BrokenGlassEffect1/2/3`, `Warningclick1/2`,
  * `AllAgentDies`, `DontTouchMe`, `TVstatic`), and synthesized Web Audio API
  * clicks, PE/NE-Box ticks, and Angela typewriter blips—through one shared
- * `masterVolume` + `isMuted` bus with per-category gain multipliers.
+ * `masterVolume` + `isMuted` bus driven by live per-channel `AudioMixConfig`
+ * levels from Supabase (`site_settings.audio_mix`).
  */
 class FacilitySoundEngine {
   private ctx: AudioContext | null = null
@@ -50,27 +45,34 @@ class FacilitySoundEngine {
   private fadeRafs = new Map<HTMLAudioElement, number>()
   private dtmAudios = new Map<string, DtmAudioEntry>()
 
+  // Dedicated Admin Mixer preview state (isolated from public BGM/mute)
+  private previewAudio: HTMLAudioElement | null = null
+  private previewChannelKey: AudioMixKey | null = null
+  private previewGlassIndex = 0
+  private previewWarningIndex = 0
+
   private isMuted = false
   private isDayActive = false
   private isOrdealActive = false
   private currentTrack: BgmTrackId = 'neutral'
-  private masterVolume = DEFAULT_MASTER_VOLUME
+  private masterVolume = DEFAULT_AUDIO_MIX.master
+  private mix: AudioMixConfig = { ...DEFAULT_AUDIO_MIX }
   private retryUnlockBound = false
 
-  private getCategoryVolume(category: AudioCategory): number {
+  private getChannelVolume(channel: MixChannelKey): number {
     if (this.isMuted) return 0
-    return Math.max(0, Math.min(1, this.masterVolume * AUDIO_CATEGORY_GAINS[category]))
+    return clamp01(this.masterVolume * this.mix[channel])
   }
 
-  private getTargetBgmVolume(): number {
-    return this.getCategoryVolume('bgm')
+  private getTargetBgmVolume(track: BgmTrackId = this.currentTrack): number {
+    return this.getChannelVolume(track === 'ordeal' ? 'bgm_warning' : 'bgm_neutral')
   }
 
   private syncUiGainNode() {
     if (!this.ctx || !this.uiGainNode) return
-    const target = this.getCategoryVolume('ui')
+    const target = this.getChannelVolume('ui_clicks')
     try {
-      this.uiGainNode.gain.setTargetAtTime(target, this.ctx.currentTime, 0.012)
+      this.uiGainNode.gain.setTargetAtTime(target, this.ctx.currentTime, 0.01)
     } catch {
       this.uiGainNode.gain.value = target
     }
@@ -80,11 +82,20 @@ class FacilitySoundEngine {
     for (const entry of this.dtmAudios.values()) {
       try {
         if (!entry.audio.paused) {
-          entry.audio.volume = this.getCategoryVolume(entry.category)
+          entry.audio.volume = this.getChannelVolume(entry.channel)
         }
       } catch {
         // ignore audio volume sync errors
       }
+    }
+  }
+
+  private syncActiveBgmVolume() {
+    if (this.isMuted || !this.isDayActive) return
+    const active = this.currentTrack === 'ordeal' ? this.ordealTrack : this.neutralTrack
+    if (active) {
+      this.cancelFade(active)
+      active.volume = this.getTargetBgmVolume(this.currentTrack)
     }
   }
 
@@ -94,14 +105,14 @@ class FacilitySoundEngine {
       const a = new Audio(assetUrl('/assets/audio/neutral_01.mp3'))
       a.loop = true
       a.preload = 'auto'
-      a.volume = this.getTargetBgmVolume()
+      a.volume = this.getTargetBgmVolume('neutral')
       this.neutralTrack = a
     }
     if (!this.ordealTrack) {
       const a = new Audio(assetUrl('/assets/audio/first_warning.mp3'))
       a.loop = true
       a.preload = 'auto'
-      a.volume = this.getTargetBgmVolume()
+      a.volume = this.getTargetBgmVolume('ordeal')
       this.ordealTrack = a
     }
   }
@@ -121,7 +132,7 @@ class FacilitySoundEngine {
     onDone?: () => void,
   ) {
     this.cancelFade(audio)
-    const clampedTarget = Math.max(0, Math.min(1, targetVol))
+    const clampedTarget = clamp01(targetVol)
     if (durationMs <= 0) {
       audio.volume = clampedTarget
       onDone?.()
@@ -133,7 +144,7 @@ class FacilitySoundEngine {
     const step = (now: number) => {
       const t = Math.min(1, (now - startTime) / durationMs)
       const eased = 1 - Math.pow(1 - t, 2)
-      audio.volume = Math.max(0, Math.min(1, startVol + (clampedTarget - startVol) * eased))
+      audio.volume = clamp01(startVol + (clampedTarget - startVol) * eased)
       if (t < 1) {
         const raf = window.requestAnimationFrame(step)
         this.fadeRafs.set(audio, raf)
@@ -156,7 +167,7 @@ class FacilitySoundEngine {
       if (!this.isMuted && this.isDayActive) {
         const active = this.currentTrack === 'ordeal' ? this.ordealTrack : this.neutralTrack
         if (active && active.paused) {
-          active.volume = this.getTargetBgmVolume()
+          active.volume = this.getTargetBgmVolume(this.currentTrack)
           active.play().catch(() => {})
         }
       }
@@ -178,22 +189,41 @@ class FacilitySoundEngine {
     }
   }
 
+  getAudioMix(): AudioMixConfig {
+    return { ...this.mix }
+  }
+
+  /**
+   * Apply live per-channel gains (from Supabase `site_settings.audio_mix`) to all
+   * active BGM tracks, SFX elements, and the Web Audio UI bus in real time.
+   */
+  setAudioMix(nextMix: Partial<AudioMixConfig>) {
+    this.mix = {
+      master: clamp01(nextMix.master ?? this.mix.master),
+      bgm_neutral: clamp01(nextMix.bgm_neutral ?? this.mix.bgm_neutral),
+      bgm_warning: clamp01(nextMix.bgm_warning ?? this.mix.bgm_warning),
+      ui_clicks: clamp01(nextMix.ui_clicks ?? this.mix.ui_clicks),
+      sfx_glass: clamp01(nextMix.sfx_glass ?? this.mix.sfx_glass),
+      sfx_warning_click: clamp01(nextMix.sfx_warning_click ?? this.mix.sfx_warning_click),
+      sfx_all_die: clamp01(nextMix.sfx_all_die ?? this.mix.sfx_all_die),
+      sfx_dont_touch_me: clamp01(nextMix.sfx_dont_touch_me ?? this.mix.sfx_dont_touch_me),
+      sfx_tv_static: clamp01(nextMix.sfx_tv_static ?? this.mix.sfx_tv_static),
+    }
+    this.syncUiGainNode()
+    this.syncActiveDtmVolumes()
+    this.syncActiveBgmVolume()
+  }
+
   getMasterVolume(): number {
     return this.masterVolume
   }
 
   setMasterVolume(nextVolume: number) {
-    this.masterVolume = Math.max(0, Math.min(1, nextVolume))
+    this.masterVolume = clamp01(nextVolume)
     this.ensureTracks()
     this.syncUiGainNode()
     this.syncActiveDtmVolumes()
-
-    if (this.isMuted || !this.isDayActive) return
-    const active = this.currentTrack === 'ordeal' ? this.ordealTrack : this.neutralTrack
-    if (active) {
-      this.cancelFade(active)
-      active.volume = this.getTargetBgmVolume()
-    }
+    this.syncActiveBgmVolume()
   }
 
   /** Backwards-compatible alias for `setMasterVolume` */
@@ -227,7 +257,7 @@ class FacilitySoundEngine {
       }
     })
 
-    const targetVol = this.getTargetBgmVolume()
+    const targetVol = this.getTargetBgmVolume(track)
     targetAudio.muted = false
     if (targetAudio.paused) {
       targetAudio.volume = targetVol * 0.25
@@ -256,7 +286,7 @@ class FacilitySoundEngine {
       return
     }
 
-    const targetVol = this.getTargetBgmVolume()
+    const targetVol = this.getTargetBgmVolume('neutral')
     this.neutralTrack.muted = false
     this.neutralTrack.volume = targetVol * 0.25
     this.safePlay(this.neutralTrack)
@@ -283,7 +313,7 @@ class FacilitySoundEngine {
       }
     })
 
-    const targetVol = this.getTargetBgmVolume()
+    const targetVol = this.getTargetBgmVolume('ordeal')
     this.ordealTrack.muted = false
     this.ordealTrack.currentTime = 0
     this.ordealTrack.volume = targetVol * 0.35
@@ -307,9 +337,12 @@ class FacilitySoundEngine {
     })
 
     if (!muted && this.isDayActive) {
-      const targetVol = this.getTargetBgmVolume()
+      const targetVol = this.getTargetBgmVolume('neutral')
       this.neutralTrack.muted = false
-      this.neutralTrack.volume = Math.min(targetVol, Math.max(targetVol * 0.15, this.neutralTrack.volume))
+      this.neutralTrack.volume = Math.min(
+        targetVol,
+        Math.max(targetVol * 0.15, this.neutralTrack.volume),
+      )
       this.safePlay(this.neutralTrack)
       this.fadeTo(this.neutralTrack, targetVol, 1650)
     }
@@ -318,7 +351,7 @@ class FacilitySoundEngine {
   private getOrCreateDtmAudio(
     key: string,
     path: string,
-    category: 'sfx' | 'tvStatic',
+    channel: MixChannelKey,
     loop = false,
   ): HTMLAudioElement | null {
     if (typeof window === 'undefined' || typeof Audio === 'undefined') return null
@@ -327,7 +360,7 @@ class FacilitySoundEngine {
       const el = new Audio(assetUrl(path))
       el.preload = 'auto'
       el.loop = loop
-      entry = { audio: el, category }
+      entry = { audio: el, channel }
       this.dtmAudios.set(key, entry)
     }
     return entry.audio
@@ -335,22 +368,38 @@ class FacilitySoundEngine {
 
   playDontTouchSfx(kind: DtmSfxKind) {
     if (this.isMuted || this.masterVolume <= 0) return
-    const map: Record<DtmSfxKind, { path: string; category: 'sfx' | 'tvStatic'; loop: boolean }> = {
-      glass1: { path: '/assets/audio/sfx/BrokenGlassEffect1.mp3', category: 'sfx', loop: false },
-      glass2: { path: '/assets/audio/sfx/BrokenGlassEffect2.mp3', category: 'sfx', loop: false },
-      glass3: { path: '/assets/audio/sfx/BrokenGlassEffect3.mp3', category: 'sfx', loop: false },
-      dontTouchMe: { path: '/assets/audio/sfx/DontTouchMe.mp3', category: 'sfx', loop: false },
-      tvStatic: { path: '/assets/audio/sfx/TVstatic.mp3', category: 'tvStatic', loop: true },
-      allAgentDies: { path: '/assets/audio/sfx/AllAgentDies.mp3', category: 'sfx', loop: false },
-      warningClick1: { path: '/assets/audio/sfx/Warningclick1.mp3', category: 'sfx', loop: false },
-      warningClick2: { path: '/assets/audio/sfx/Warningclick2.mp3', category: 'sfx', loop: false },
+    const map: Record<DtmSfxKind, { path: string; channel: MixChannelKey; loop: boolean }> = {
+      glass1: { path: '/assets/audio/sfx/BrokenGlassEffect1.mp3', channel: 'sfx_glass', loop: false },
+      glass2: { path: '/assets/audio/sfx/BrokenGlassEffect2.mp3', channel: 'sfx_glass', loop: false },
+      glass3: { path: '/assets/audio/sfx/BrokenGlassEffect3.mp3', channel: 'sfx_glass', loop: false },
+      dontTouchMe: {
+        path: '/assets/audio/sfx/DontTouchMe.mp3',
+        channel: 'sfx_dont_touch_me',
+        loop: false,
+      },
+      tvStatic: { path: '/assets/audio/sfx/TVstatic.mp3', channel: 'sfx_tv_static', loop: true },
+      allAgentDies: {
+        path: '/assets/audio/sfx/AllAgentDies.mp3',
+        channel: 'sfx_all_die',
+        loop: false,
+      },
+      warningClick1: {
+        path: '/assets/audio/sfx/Warningclick1.mp3',
+        channel: 'sfx_warning_click',
+        loop: false,
+      },
+      warningClick2: {
+        path: '/assets/audio/sfx/Warningclick2.mp3',
+        channel: 'sfx_warning_click',
+        loop: false,
+      },
     }
     const spec = map[kind]
-    const audio = this.getOrCreateDtmAudio(kind, spec.path, spec.category, spec.loop)
+    const audio = this.getOrCreateDtmAudio(kind, spec.path, spec.channel, spec.loop)
     if (!audio) return
     try {
       audio.muted = false
-      audio.volume = this.getCategoryVolume(spec.category)
+      audio.volume = this.getChannelVolume(spec.channel)
       audio.currentTime = 0
       const p = audio.play()
       if (p && typeof p.catch === 'function') {
@@ -364,7 +413,12 @@ class FacilitySoundEngine {
   /** Silently unlock/prime an audio element inside a user click gesture so delayed playback never gets blocked */
   primeDontTouchSfx(kind: 'tvStatic') {
     if (this.isMuted) return
-    const audio = this.getOrCreateDtmAudio(kind, '/assets/audio/sfx/TVstatic.mp3', 'tvStatic', true)
+    const audio = this.getOrCreateDtmAudio(
+      kind,
+      '/assets/audio/sfx/TVstatic.mp3',
+      'sfx_tv_static',
+      true,
+    )
     if (!audio) return
     try {
       audio.muted = true
@@ -389,9 +443,8 @@ class FacilitySoundEngine {
   }
 
   /**
-   * Play `DontTouchMe.mp3` (~4.96s) and invoke `onEnded` strictly once the audio finishes
-   * (via the HTMLAudioElement `ended` event), with a safe fallback timer so muted mode or
-   * playback errors never desync or hang the cutscene. Returns a cancel cleanup function.
+   * Play `DontTouchMe.mp3` (~4.96s) at `masterVolume * mix.sfx_dont_touch_me` and invoke `onEnded`
+   * strictly once the audio finishes, with a safe fallback timer.
    */
   playDontTouchVoice(onEnded: () => void): () => void {
     let finished = false
@@ -426,10 +479,10 @@ class FacilitySoundEngine {
     if (
       this.isMuted ||
       this.masterVolume <= 0 ||
+      this.mix.sfx_dont_touch_me <= 0 ||
       typeof window === 'undefined' ||
       typeof Audio === 'undefined'
     ) {
-      // Muted fallback: hold Stage 3 shattered screen for a dramatic beat (~2.2s) before blackout
       fallbackTimer = window.setTimeout(finishOnce, 2200)
       return () => {
         finished = true
@@ -443,7 +496,7 @@ class FacilitySoundEngine {
     const audio = this.getOrCreateDtmAudio(
       'dontTouchMe',
       '/assets/audio/sfx/DontTouchMe.mp3',
-      'sfx',
+      'sfx_dont_touch_me',
       false,
     )
     if (!audio) {
@@ -461,7 +514,6 @@ class FacilitySoundEngine {
     audio.addEventListener('ended', handleEnded)
     audio.addEventListener('error', handleError)
 
-    // Safe fallback cap slightly above actual 4.96s file duration so `ended` always wins when playing normally
     const safeCapMs =
       Number.isFinite(audio.duration) && audio.duration > 0.5
         ? Math.ceil(audio.duration * 1000) + 450
@@ -470,7 +522,7 @@ class FacilitySoundEngine {
 
     try {
       audio.muted = false
-      audio.volume = this.getCategoryVolume('sfx')
+      audio.volume = this.getChannelVolume('sfx_dont_touch_me')
       audio.currentTime = 0
       const p = audio.play()
       if (p && typeof p.catch === 'function') {
@@ -536,6 +588,7 @@ class FacilitySoundEngine {
     this.isOrdealActive = false
     this.currentTrack = 'neutral'
     this.stopDontTouchSfx()
+    this.stopPreview()
     if (this.neutralTrack) {
       const track = this.neutralTrack
       this.fadeTo(track, 0, 280, () => {
@@ -573,7 +626,7 @@ class FacilitySoundEngine {
 
     if (!this.isDayActive) return
 
-    const targetVol = this.getTargetBgmVolume()
+    const targetVol = this.getTargetBgmVolume(this.currentTrack)
     if (this.currentTrack === 'ordeal' || this.isOrdealActive) {
       this.ordealTrack.muted = false
       this.ordealTrack.volume = targetVol * 0.25
@@ -588,10 +641,34 @@ class FacilitySoundEngine {
   }
 
   // =========================================================================
-  // Web Audio API Synthesized Industrial SFX (routed through uiGainNode)
+  // Admin Audio Mixer Console Preview (live draft levels, independent of mute)
   // =========================================================================
-  private getAudioBus(): { ctx: AudioContext; out: GainNode } | null {
-    if (typeof window === 'undefined' || this.isMuted || this.masterVolume <= 0) return null
+  stopPreview() {
+    if (this.previewAudio) {
+      try {
+        this.previewAudio.pause()
+        this.previewAudio.currentTime = 0
+      } catch {
+        // ignore
+      }
+      this.previewAudio = null
+    }
+    this.previewChannelKey = null
+  }
+
+  updatePreviewMix(draftMix: AudioMixConfig) {
+    if (!this.previewAudio || !this.previewChannelKey) return
+    const channelGain =
+      this.previewChannelKey === 'master' ? draftMix.bgm_neutral : draftMix[this.previewChannelKey]
+    try {
+      this.previewAudio.volume = clamp01(draftMix.master * channelGain)
+    } catch {
+      // ignore
+    }
+  }
+
+  private ensureRawContext(): AudioContext | null {
+    if (typeof window === 'undefined') return null
     if (!this.ctx) {
       const AudioCtx =
         window.AudioContext ||
@@ -603,24 +680,196 @@ class FacilitySoundEngine {
         return null
       }
     }
-    if (!this.uiGainNode) {
-      this.uiGainNode = this.ctx.createGain()
-      this.uiGainNode.gain.value = this.getCategoryVolume('ui')
-      this.uiGainNode.connect(this.ctx.destination)
-    } else {
-      this.uiGainNode.gain.value = this.getCategoryVolume('ui')
-    }
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {})
     }
-    return { ctx: this.ctx, out: this.uiGainNode }
+    return this.ctx
+  }
+
+  private playPreviewUiBurst(effectiveGain: number, kind: 'master' | 'ui_clicks') {
+    const ctx = this.ensureRawContext()
+    if (!ctx) return
+    try {
+      const bus = ctx.createGain()
+      bus.gain.value = clamp01(effectiveGain)
+      bus.connect(ctx.destination)
+
+      const notes: { freq: number; dur: number; type: OscillatorType; gain: number; delay: number }[] =
+        kind === 'master'
+          ? [
+              { freq: 587.33, dur: 0.08, type: 'triangle', gain: 0.52, delay: 0 },
+              { freq: 739.99, dur: 0.08, type: 'triangle', gain: 0.52, delay: 0.075 },
+              { freq: 1174.66, dur: 0.18, type: 'triangle', gain: 0.56, delay: 0.15 },
+            ]
+          : [
+              { freq: 740, dur: 0.045, type: 'square', gain: 0.55, delay: 0 },
+              { freq: 580, dur: 0.055, type: 'triangle', gain: 0.52, delay: 0.12 },
+              { freq: 720, dur: 0.055, type: 'triangle', gain: 0.52, delay: 0.21 },
+              { freq: 880, dur: 0.06, type: 'triangle', gain: 0.54, delay: 0.3 },
+            ]
+
+      for (const n of notes) {
+        const now = ctx.currentTime + n.delay
+        const osc = ctx.createOscillator()
+        const g = ctx.createGain()
+        osc.type = n.type
+        osc.frequency.setValueAtTime(n.freq, now)
+        g.gain.setValueAtTime(0.0001, now)
+        g.gain.exponentialRampToValueAtTime(Math.max(0.0002, n.gain), now + 0.004)
+        g.gain.exponentialRampToValueAtTime(0.0001, now + n.dur)
+        osc.connect(g)
+        g.connect(bus)
+        osc.start(now)
+        osc.stop(now + n.dur + 0.015)
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  previewAudioChannel(
+    channel: AudioMixKey,
+    draftMix: AudioMixConfig,
+    onEnded?: () => void,
+  ): { label: string; looping: boolean } {
+    // Stop any previous preview before starting a new channel
+    this.stopPreview()
+
+    if (channel === 'master' || channel === 'ui_clicks') {
+      const effectiveGain = clamp01(draftMix.master * draftMix.ui_clicks)
+      this.playPreviewUiBurst(effectiveGain, channel)
+      return {
+        label: channel === 'master' ? 'Master Chime' : 'Click + PE-Box Ticks',
+        looping: false,
+      }
+    }
+
+    if (typeof window === 'undefined' || typeof Audio === 'undefined') {
+      return { label: channel, looping: false }
+    }
+
+    let path = ''
+    let label = ''
+    let looping = false
+
+    switch (channel) {
+      case 'bgm_neutral':
+        path = '/assets/audio/neutral_01.mp3'
+        label = 'Neutral 01 (Loop)'
+        looping = true
+        break
+      case 'bgm_warning':
+        path = '/assets/audio/first_warning.mp3'
+        label = 'First Warning (Loop)'
+        looping = true
+        break
+      case 'sfx_glass': {
+        const glassFiles = [
+          '/assets/audio/sfx/BrokenGlassEffect1.mp3',
+          '/assets/audio/sfx/BrokenGlassEffect2.mp3',
+          '/assets/audio/sfx/BrokenGlassEffect3.mp3',
+        ]
+        const idx = this.previewGlassIndex % glassFiles.length
+        this.previewGlassIndex += 1
+        path = glassFiles[idx]
+        label = `BrokenGlassEffect${idx + 1}.mp3`
+        break
+      }
+      case 'sfx_warning_click': {
+        const warnFiles = [
+          '/assets/audio/sfx/Warningclick1.mp3',
+          '/assets/audio/sfx/Warningclick2.mp3',
+        ]
+        const idx = this.previewWarningIndex % warnFiles.length
+        this.previewWarningIndex += 1
+        path = warnFiles[idx]
+        label = `Warningclick${idx + 1}.mp3`
+        break
+      }
+      case 'sfx_all_die':
+        path = '/assets/audio/sfx/AllAgentDies.mp3'
+        label = 'AllAgentDies.mp3'
+        break
+      case 'sfx_dont_touch_me':
+        path = '/assets/audio/sfx/DontTouchMe.mp3'
+        label = "Don'tTouchMe.mp3"
+        break
+      case 'sfx_tv_static':
+        path = '/assets/audio/sfx/TVstatic.mp3'
+        label = 'TVstatic.mp3 (Loop)'
+        looping = true
+        break
+    }
+
+    const audio = new Audio(assetUrl(path))
+    audio.loop = looping
+    audio.volume = clamp01(draftMix.master * draftMix[channel])
+    this.previewAudio = audio
+    this.previewChannelKey = channel
+
+    if (!looping) {
+      audio.addEventListener(
+        'ended',
+        () => {
+          if (this.previewAudio === audio) {
+            this.previewAudio = null
+            this.previewChannelKey = null
+          }
+          onEnded?.()
+        },
+        { once: true },
+      )
+    }
+
+    try {
+      const p = audio.play()
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          if (this.previewAudio === audio) {
+            this.previewAudio = null
+            this.previewChannelKey = null
+          }
+          onEnded?.()
+        })
+      }
+    } catch {
+      this.previewAudio = null
+      this.previewChannelKey = null
+      onEnded?.()
+    }
+
+    return { label, looping }
+  }
+
+  // =========================================================================
+  // Web Audio API Synthesized Industrial SFX (routed through uiGainNode)
+  // =========================================================================
+  private getAudioBus(): { ctx: AudioContext; out: GainNode } | null {
+    if (
+      typeof window === 'undefined' ||
+      this.isMuted ||
+      this.masterVolume <= 0 ||
+      this.mix.ui_clicks <= 0
+    ) {
+      return null
+    }
+    const ctx = this.ensureRawContext()
+    if (!ctx) return null
+    if (!this.uiGainNode) {
+      this.uiGainNode = ctx.createGain()
+      this.uiGainNode.gain.value = this.getChannelVolume('ui_clicks')
+      this.uiGainNode.connect(ctx.destination)
+    } else {
+      this.uiGainNode.gain.value = this.getChannelVolume('ui_clicks')
+    }
+    return { ctx, out: this.uiGainNode }
   }
 
   private playTone(
     freq: number,
     durationSec: number,
     type: OscillatorType = 'square',
-    relativeGain = 0.28,
+    relativeGain = 0.48,
     delaySec = 0,
   ) {
     const bus = this.getAudioBus()
@@ -636,103 +885,103 @@ class FacilitySoundEngine {
       osc.frequency.setValueAtTime(freq, now)
 
       gain.gain.setValueAtTime(0.0001, now)
-      gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, relativeGain), now + 0.007)
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, relativeGain), now + 0.004)
       gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec)
 
       osc.connect(gain)
       gain.connect(out)
 
       osc.start(now)
-      osc.stop(now + durationSec + 0.01)
+      osc.stop(now + durationSec + 0.012)
     } catch {
       // Ignore audio errors when blocked by autoplay policy
     }
   }
 
   playClick() {
-    this.playTone(720, 0.04, 'square', 0.22)
+    this.playTone(740, 0.045, 'square', 0.55)
   }
 
   playToggle(active: boolean) {
-    this.playTone(active ? 540 : 420, 0.045, 'triangle', 0.28)
-    this.playTone(active ? 820 : 310, 0.055, 'triangle', 0.24, 0.045)
+    this.playTone(active ? 540 : 420, 0.048, 'triangle', 0.52)
+    this.playTone(active ? 840 : 310, 0.058, 'triangle', 0.46, 0.045)
   }
 
   playBootReady() {
-    this.playTone(440, 0.07, 'square', 0.2, 0)
-    this.playTone(660, 0.09, 'square', 0.2, 0.07)
+    this.playTone(440, 0.07, 'square', 0.42, 0)
+    this.playTone(660, 0.09, 'square', 0.42, 0.07)
   }
 
   playStartDay() {
-    this.playTone(330, 0.08, 'sawtooth', 0.26, 0)
-    this.playTone(440, 0.08, 'sawtooth', 0.26, 0.075)
-    this.playTone(660, 0.2, 'triangle', 0.36, 0.15)
+    this.playTone(330, 0.08, 'sawtooth', 0.45, 0)
+    this.playTone(440, 0.08, 'sawtooth', 0.45, 0.075)
+    this.playTone(660, 0.2, 'triangle', 0.55, 0.15)
   }
 
   playPeBoxTick(step = 0) {
     const freq = Math.min(1260, 520 + step * 34)
-    this.playTone(freq, 0.055, 'triangle', 0.28)
+    this.playTone(freq, 0.055, 'triangle', 0.52)
   }
 
   playNeBoxTick() {
-    this.playTone(175, 0.065, 'sawtooth', 0.24)
-    this.playTone(138, 0.05, 'square', 0.18, 0.025)
+    this.playTone(175, 0.065, 'sawtooth', 0.46)
+    this.playTone(138, 0.05, 'square', 0.38, 0.025)
   }
 
   playWorkResult(outcome: WorkOutcome) {
     if (outcome === 'GOOD') {
-      this.playTone(587.33, 0.08, 'triangle', 0.34, 0)
-      this.playTone(739.99, 0.08, 'triangle', 0.34, 0.07)
-      this.playTone(1174.66, 0.2, 'triangle', 0.38, 0.14)
+      this.playTone(587.33, 0.08, 'triangle', 0.52, 0)
+      this.playTone(739.99, 0.08, 'triangle', 0.52, 0.07)
+      this.playTone(1174.66, 0.2, 'triangle', 0.58, 0.14)
     } else if (outcome === 'NORMAL') {
-      this.playTone(440, 0.09, 'triangle', 0.3, 0)
-      this.playTone(554.37, 0.14, 'triangle', 0.3, 0.09)
+      this.playTone(440, 0.09, 'triangle', 0.48, 0)
+      this.playTone(554.37, 0.14, 'triangle', 0.48, 0.09)
     } else {
-      this.playTone(233, 0.12, 'sawtooth', 0.34, 0)
-      this.playTone(155, 0.24, 'sawtooth', 0.38, 0.11)
+      this.playTone(233, 0.12, 'sawtooth', 0.5, 0)
+      this.playTone(155, 0.24, 'sawtooth', 0.56, 0.11)
     }
   }
 
   playOrdealAlert() {
-    this.playTone(196, 0.2, 'sawtooth', 0.32, 0)
-    this.playTone(146.8, 0.22, 'sawtooth', 0.32, 0.2)
+    this.playTone(196, 0.2, 'sawtooth', 0.5, 0)
+    this.playTone(146.8, 0.22, 'sawtooth', 0.5, 0.2)
   }
 
   playCopySuccess() {
-    this.playTone(740, 0.05, 'triangle', 0.26, 0)
-    this.playTone(1046.5, 0.09, 'triangle', 0.32, 0.05)
+    this.playTone(740, 0.05, 'triangle', 0.48, 0)
+    this.playTone(1046.5, 0.09, 'triangle', 0.54, 0.05)
   }
 
   playTextBlip() {
-    // Soft, gentle visual-novel dialogue blip with tiny natural pitch variation
+    // Crisp, pleasant visual-novel dialogue blip with tiny natural pitch variation
     const jitter = (Math.random() - 0.5) * 44
-    this.playTone(620 + jitter, 0.024, 'triangle', 0.16)
+    this.playTone(620 + jitter, 0.024, 'triangle', 0.3)
   }
 
   playSlash() {
     // Crisp E.G.O. weapon cleave + RED damage impact
-    this.playTone(540, 0.06, 'sawtooth', 0.32, 0)
-    this.playTone(260, 0.09, 'sawtooth', 0.36, 0.03)
-    this.playTone(130, 0.11, 'square', 0.28, 0.065)
+    this.playTone(540, 0.06, 'sawtooth', 0.48, 0)
+    this.playTone(260, 0.09, 'sawtooth', 0.54, 0.03)
+    this.playTone(130, 0.11, 'square', 0.44, 0.065)
   }
 
   playBounce() {
     // Snappy chibi floor drop bounce thud
-    this.playTone(165, 0.07, 'triangle', 0.34, 0)
-    this.playTone(235, 0.055, 'sine', 0.22, 0.055)
+    this.playTone(165, 0.07, 'triangle', 0.5, 0)
+    this.playTone(235, 0.055, 'sine', 0.36, 0.055)
   }
 
   playCrossbowShot() {
     // Tight bowstring twang + high-velocity bolt zip
-    this.playTone(680, 0.035, 'sawtooth', 0.28, 0)
-    this.playTone(320, 0.075, 'triangle', 0.34, 0.02)
-    this.playTone(940, 0.045, 'sine', 0.2, 0.012)
+    this.playTone(680, 0.035, 'sawtooth', 0.46, 0)
+    this.playTone(320, 0.075, 'triangle', 0.52, 0.02)
+    this.playTone(940, 0.045, 'sine', 0.34, 0.012)
   }
 
   playOrdealWarp() {
     // Eerie teleport/burrow/pulse shimmer
-    this.playTone(220, 0.08, 'sine', 0.24, 0)
-    this.playTone(410, 0.09, 'triangle', 0.2, 0.045)
+    this.playTone(220, 0.08, 'sine', 0.4, 0)
+    this.playTone(410, 0.09, 'triangle', 0.36, 0.045)
   }
 
   /** Crunchy Lobotomy Corp Mood-Down WARNING glitch + brief klaxon burst */
@@ -741,12 +990,12 @@ class FacilitySoundEngine {
     if (!bus) return
 
     // Rapid harsh klaxon-glitch pulses
-    this.playTone(880, 0.07, 'sawtooth', 0.42, 0)
-    this.playTone(220, 0.11, 'square', 0.44, 0.05)
-    this.playTone(640, 0.08, 'sawtooth', 0.38, 0.16)
-    this.playTone(185, 0.16, 'sawtooth', 0.46, 0.24)
-    this.playTone(520, 0.07, 'square', 0.36, 0.44)
-    this.playTone(146, 0.24, 'sawtooth', 0.44, 0.52)
+    this.playTone(880, 0.07, 'sawtooth', 0.54, 0)
+    this.playTone(220, 0.11, 'square', 0.58, 0.05)
+    this.playTone(640, 0.08, 'sawtooth', 0.52, 0.16)
+    this.playTone(185, 0.16, 'sawtooth', 0.6, 0.24)
+    this.playTone(520, 0.07, 'square', 0.5, 0.44)
+    this.playTone(146, 0.24, 'sawtooth', 0.58, 0.52)
 
     // Short filtered white-noise static glitch burst
     try {
@@ -771,7 +1020,7 @@ class FacilitySoundEngine {
       const gain = ctx.createGain()
       const now = ctx.currentTime
       gain.gain.setValueAtTime(0.001, now)
-      gain.gain.linearRampToValueAtTime(0.55, now + 0.02)
+      gain.gain.linearRampToValueAtTime(0.65, now + 0.02)
       gain.gain.exponentialRampToValueAtTime(0.001, now + dur)
 
       src.connect(filter)

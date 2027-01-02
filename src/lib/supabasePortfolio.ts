@@ -1,6 +1,8 @@
 import {
+  DEFAULT_AUDIO_MIX,
   DEFAULT_GALLERY_CATEGORIES,
   PORTFOLIO_DATA,
+  type AudioMixConfig,
   type CommissionSlotItem,
   type CommissionSlotStatus,
   type CommissionStatus,
@@ -25,6 +27,7 @@ export interface SiteSettingsRow {
   status_note: string
   commission_slots: CommissionSlotItem[]
   gallery_categories: string[]
+  audio_mix: AudioMixConfig
   payment_methods: string[]
   will_draw: string[]
   wont_draw: string[]
@@ -227,6 +230,28 @@ function asGalleryCategories(value: unknown, fallback: string[]): string[] {
   return out.length > 0 ? out : [...fallback]
 }
 
+function clampMixChannel(raw: unknown, fallback: number): number {
+  const num = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : NaN
+  if (!Number.isFinite(num)) return fallback
+  return Math.max(0, Math.min(1, Math.round(num * 100) / 100))
+}
+
+export function asAudioMix(value: unknown, fallback: AudioMixConfig = DEFAULT_AUDIO_MIX): AudioMixConfig {
+  if (!value || typeof value !== 'object') return { ...fallback }
+  const obj = value as Record<string, unknown>
+  return {
+    master: clampMixChannel(obj.master, fallback.master),
+    bgm_neutral: clampMixChannel(obj.bgm_neutral, fallback.bgm_neutral),
+    bgm_warning: clampMixChannel(obj.bgm_warning, fallback.bgm_warning),
+    ui_clicks: clampMixChannel(obj.ui_clicks, fallback.ui_clicks),
+    sfx_glass: clampMixChannel(obj.sfx_glass, fallback.sfx_glass),
+    sfx_warning_click: clampMixChannel(obj.sfx_warning_click, fallback.sfx_warning_click),
+    sfx_all_die: clampMixChannel(obj.sfx_all_die, fallback.sfx_all_die),
+    sfx_dont_touch_me: clampMixChannel(obj.sfx_dont_touch_me, fallback.sfx_dont_touch_me),
+    sfx_tv_static: clampMixChannel(obj.sfx_tv_static, fallback.sfx_tv_static),
+  }
+}
+
 /**
  * Default seed bundle derived straight from `PORTFOLIO_DATA`, used as an initial
  * template or graceful fallback whenever Supabase is unconfigured or empty.
@@ -240,6 +265,7 @@ export function buildFallbackAdminBundle(): AdminBundle {
     status_note: PORTFOLIO_DATA.profile.statusNote,
     commission_slots: PORTFOLIO_DATA.commissionSlots.map((s) => ({ ...s })),
     gallery_categories: [...DEFAULT_GALLERY_CATEGORIES],
+    audio_mix: { ...DEFAULT_AUDIO_MIX },
     payment_methods: [...PORTFOLIO_DATA.termsOfService.paymentMethods],
     will_draw: [...PORTFOLIO_DATA.termsOfService.willDraw],
     wont_draw: [...PORTFOLIO_DATA.termsOfService.wontDraw],
@@ -509,6 +535,10 @@ export async function fetchLivePortfolioDataset(): Promise<PortfolioDataset> {
       ? asGalleryCategories(settingsRow.gallery_categories, PORTFOLIO_DATA.galleryCategories)
       : PORTFOLIO_DATA.galleryCategories
 
+    const audioMix = settingsRow
+      ? asAudioMix(settingsRow.audio_mix, DEFAULT_AUDIO_MIX)
+      : { ...DEFAULT_AUDIO_MIX }
+
     return {
       profile,
       commissionSlots,
@@ -516,6 +546,7 @@ export async function fetchLivePortfolioDataset(): Promise<PortfolioDataset> {
       termsOfService,
       socials,
       galleryCategories,
+      audioMix,
       gallery,
       angelaWelcome: angelaWelcomeRows.length > 0 ? angelaWelcomeRows : PORTFOLIO_DATA.angelaWelcome,
       laverneDialogues: {
@@ -578,6 +609,7 @@ export async function fetchAdminBundle(): Promise<AdminBundle> {
           rawSettings.gallery_categories,
           fallback.settings.gallery_categories,
         ),
+        audio_mix: asAudioMix(rawSettings.audio_mix, fallback.settings.audio_mix),
         payment_methods: asStringArray(
           rawSettings.payment_methods,
           fallback.settings.payment_methods,

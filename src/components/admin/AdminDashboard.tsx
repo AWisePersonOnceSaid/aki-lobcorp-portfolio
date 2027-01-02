@@ -14,6 +14,7 @@ import {
   Save,
   Shield,
   ShieldAlert,
+  Sliders,
   User,
 } from 'lucide-react'
 import { useFacility } from '../../context/useFacility'
@@ -44,6 +45,7 @@ import {
 } from '../../lib/supabasePortfolio'
 import { LobCorpEmblem } from '../LobCorpEmblem'
 import { AdminAnimatorTab } from './animator/AdminAnimatorTab'
+import { AdminAudioMixerTab } from './AdminAudioMixerTab'
 import { AdminCommentsTab } from './AdminCommentsTab'
 import { AdminDialoguesTab } from './AdminDialoguesTab'
 import { AdminDoodlesTab } from './AdminDoodlesTab'
@@ -60,6 +62,7 @@ type AdminTab =
   | 'comments'
   | 'doodles'
   | 'animator'
+  | 'audio'
 
 interface ToastState {
   id: number
@@ -450,11 +453,11 @@ export function AdminDashboard() {
           </div>
         </section>
 
-        {/* 7 EASY EDITOR, MODERATION & ANIMATION STUDIO TABS */}
+        {/* 8 EASY EDITOR, MODERATION, ANIMATION STUDIO & AUDIO MIXER TABS */}
         <nav
           role="tablist"
           aria-label="Admin Editor Sections"
-          className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7"
+          className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8"
         >
           {(
             [
@@ -470,6 +473,7 @@ export function AdminDashboard() {
                 icon: Film,
                 count: Object.keys(animationClips).length,
               },
+              { id: 'audio', label: '8. Audio Mixer', icon: Sliders, count: null },
             ] as const
           ).map((tab) => {
             const Icon = tab.icon
@@ -640,6 +644,16 @@ export function AdminDashboard() {
                   void refreshLaverneAnimations()
                 }}
                 onToast={showToast}
+              />
+            )}
+
+            {activeTab === 'audio' && (
+              <AdminAudioMixerTab
+                audioMix={settings.audio_mix}
+                onChange={(nextMix) => {
+                  setSettings((prev) => ({ ...prev, audio_mix: nextMix }))
+                  setHasUnsaved(true)
+                }}
               />
             )}
           </>

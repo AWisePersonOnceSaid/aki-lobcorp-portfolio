@@ -54,7 +54,7 @@ function pickRandomDepartment(exclude?: DepartmentId): DepartmentId {
 
 const STORAGE_KEYS = {
   soundMuted: 'aki-lobcorp-sound-muted',
-  masterVolume: 'aki-lobcorp-master-volume',
+  masterVolume: 'aki-lobcorp-user-master-volume',
   instantView: 'aki-lobcorp-instant-view',
   plainMode: 'aki-lobcorp-plain-mode',
   showSprite: 'aki-lobcorp-show-sprite',
@@ -80,16 +80,16 @@ function readStoredBoolean(key: string, fallback: boolean): boolean {
   }
 }
 
-function readStoredVolume(key: string, fallback: number): number {
-  if (typeof window === 'undefined') return fallback
+function readStoredVolumeOverride(key: string): number | null {
+  if (typeof window === 'undefined') return null
   try {
     const raw = window.localStorage.getItem(key)
-    if (raw === null) return fallback
+    if (raw === null) return null
     const parsed = Number(raw)
-    if (!Number.isFinite(parsed)) return fallback
+    if (!Number.isFinite(parsed)) return null
     return Math.max(0, Math.min(1, parsed))
   } catch {
-    return fallback
+    return null
   }
 }
 
@@ -132,8 +132,11 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
     readStoredBoolean(STORAGE_KEYS.soundMuted, false),
   )
   const [bgmTrack, setBgmTrack] = useState<BgmTrackId>('neutral')
-  const [masterVolume, setMasterVolumeState] = useState<number>(() =>
-    readStoredVolume(STORAGE_KEYS.masterVolume, DEFAULT_MASTER_VOLUME),
+  const [masterVolume, setMasterVolumeState] = useState<number>(
+    () => readStoredVolumeOverride(STORAGE_KEYS.masterVolume) ?? DEFAULT_MASTER_VOLUME,
+  )
+  const hasVisitorVolumeOverrideRef = useRef<boolean>(
+    readStoredVolumeOverride(STORAGE_KEYS.masterVolume) !== null,
   )
   const [instantView, setInstantView] = useState<boolean>(() => {
     const stored = readStoredBoolean(STORAGE_KEYS.instantView, false)
@@ -173,11 +176,28 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
   const instantViewRef = useRef<boolean>(instantView)
   const plainModeRef = useRef<boolean>(plainMode)
 
+  const applyLiveAudioMix = useCallback((live: PortfolioDataset, forceAdoptMaster: boolean) => {
+    soundEngine.setAudioMix(live.audioMix)
+    if (forceAdoptMaster || !hasVisitorVolumeOverrideRef.current) {
+      if (forceAdoptMaster) {
+        hasVisitorVolumeOverrideRef.current = false
+        try {
+          window.localStorage.removeItem(STORAGE_KEYS.masterVolume)
+        } catch {
+          // ignore storage errors
+        }
+      }
+      setMasterVolumeState(live.audioMix.master)
+      soundEngine.setMasterVolume(live.audioMix.master)
+    }
+  }, [])
+
   const refreshPortfolioData = useCallback(async () => {
     const live = await fetchLivePortfolioDataset()
     portfolioDataRef.current = live
     setPortfolioData(live)
-  }, [])
+    applyLiveAudioMix(live, true)
+  }, [applyLiveAudioMix])
 
   const refreshLaverneAnimations = useCallback(async () => {
     const clips = await fetchLaverneAnimations()
@@ -190,6 +210,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       if (!active) return
       portfolioDataRef.current = live
       setPortfolioData(live)
+      applyLiveAudioMix(live, false)
     })
     void fetchLaverneAnimations().then((clips) => {
       if (!active) return
@@ -198,7 +219,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false
     }
-  }, [])
+  }, [applyLiveAudioMix])
 
   const clearOrdealTimers = useCallback(() => {
     if (bannerTimerRef.current !== null) {
@@ -247,11 +268,6 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     soundEngine.setMasterVolume(masterVolume)
-    try {
-      window.localStorage.setItem(STORAGE_KEYS.masterVolume, String(masterVolume))
-    } catch {
-      // ignore storage errors
-    }
   }, [masterVolume])
 
   useEffect(() => {
@@ -366,8 +382,14 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
 
   const setMasterVolume = useCallback((vol: number) => {
     const clamped = Math.max(0, Math.min(1, vol))
+    hasVisitorVolumeOverrideRef.current = true
     setMasterVolumeState(clamped)
     soundEngine.setMasterVolume(clamped)
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.masterVolume, String(clamped))
+    } catch {
+      // ignore storage errors
+    }
   }, [])
 
   const dispatchLaverneAction = useCallback((action: LaverneRemoteAction) => {
