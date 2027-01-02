@@ -412,33 +412,34 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
         const outcome: 1 | 2 | 3 =
           forcedEvent ?? ((Math.floor(Math.random() * 3) + 1) as 1 | 2 | 3)
 
-        // EVENT 1 — WARNING (Mood Down): Fast full-screen WebP (~2.02s), red flash + glitch SFX, Laverne Panic, NO site reset
+        // EVENT 1 — WARNING (Mood Down): Fast full-screen WebP (2.02s) + 480ms smooth fade-out,
+        // random Warningclick1/2 SFX, Laverne Panic, NO site reset
         if (outcome === 1) {
           clearDontTouchTimers()
           dontTouchPhaseRef.current = 'warning'
           setDontTouchPhase('warning')
           setDontTouchAnimKey((k) => k + 1)
           setDontTouchShakeKey((k) => k + 1)
-          soundEngine.playWarningGlitch()
+          soundEngine.playDontTouchSfx(Math.random() < 0.5 ? 'warningClick1' : 'warningClick2')
           triggerLavernePanic()
 
           const tClearWarning = window.setTimeout(() => {
             dontTouchPhaseRef.current = 0
             setDontTouchPhase(0)
             dontTouchTimersRef.current = []
-          }, 2060)
+          }, 2540)
           dontTouchTimersRef.current = [tClearWarning]
           return
         }
 
-        // EVENT 2 — ALL AGENTS DIE: Moderate-speed blood-drip WebP (~3.23s) + DontTouchMe.mp3 + triggerLaverneDeath, NO site reset
+        // EVENT 2 — ALL AGENTS DIE: Moderate-speed blood-drip WebP (~3.23s) + AllAgentDies.mp3 + triggerLaverneDeath, NO site reset
         if (outcome === 2) {
           clearDontTouchTimers()
           dontTouchPhaseRef.current = 'allDie'
           setDontTouchPhase('allDie')
           setDontTouchAnimKey((k) => k + 1)
           setDontTouchShakeKey((k) => k + 1)
-          soundEngine.playDontTouchSfx('dontTouchMe')
+          soundEngine.playDontTouchSfx('allAgentDies')
           triggerLaverneDeath()
 
           const tClearAllDie = window.setTimeout(() => {

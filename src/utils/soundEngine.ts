@@ -251,7 +251,17 @@ class FacilitySoundEngine {
     return el
   }
 
-  playDontTouchSfx(kind: 'glass1' | 'glass2' | 'glass3' | 'dontTouchMe' | 'tvStatic') {
+  playDontTouchSfx(
+    kind:
+      | 'glass1'
+      | 'glass2'
+      | 'glass3'
+      | 'dontTouchMe'
+      | 'tvStatic'
+      | 'allAgentDies'
+      | 'warningClick1'
+      | 'warningClick2',
+  ) {
     if (this.isMuted) return
     const map: Record<typeof kind, { path: string; vol: number; loop: boolean }> = {
       glass1: { path: '/assets/audio/sfx/BrokenGlassEffect1.mp3', vol: 0.78, loop: false },
@@ -259,6 +269,9 @@ class FacilitySoundEngine {
       glass3: { path: '/assets/audio/sfx/BrokenGlassEffect3.mp3', vol: 0.92, loop: false },
       dontTouchMe: { path: '/assets/audio/sfx/DontTouchMe.mp3', vol: 0.9, loop: false },
       tvStatic: { path: '/assets/audio/sfx/TVstatic.mp3', vol: 0.65, loop: true },
+      allAgentDies: { path: '/assets/audio/sfx/AllAgentDies.mp3', vol: 0.9, loop: false },
+      warningClick1: { path: '/assets/audio/sfx/Warningclick1.mp3', vol: 0.88, loop: false },
+      warningClick2: { path: '/assets/audio/sfx/Warningclick2.mp3', vol: 0.88, loop: false },
     }
     const spec = map[kind]
     const audio = this.getOrCreateDtmAudio(kind, spec.path, spec.loop)

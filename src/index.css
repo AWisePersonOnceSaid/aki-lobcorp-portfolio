@@ -915,3 +915,17 @@ html[data-plain-mode="true"] .animate-circuit-pulse {
 .animate-dtm-warning-flash {
   animation: dtm-warning-flash 1.95s ease-out forwards !important;
 }
+
+/* Hold full opacity across all 101 frames of dtm_warning.webp (2020ms), then smoothly fade out over 480ms */
+@keyframes dtm-warning-fade-out {
+  0%, 80.8% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.animate-dtm-warning-fade-out {
+  animation: dtm-warning-fade-out 2500ms ease-out forwards !important;
+}

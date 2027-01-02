@@ -207,81 +207,85 @@ export function computeLavernePose(input: PoseInput): RigPoseMap {
   } = input
 
   if (state === 'DEATH') {
-    // Match IMG_1174 ("Panic Death 2"):
-    // 0..160ms: sharp shock jolt
-    // 160..620ms: drops sharply onto her knees (legs folded beneath her) and slumps forward-down onto the floor with limp arms
-    const shockT = smoothstep(Math.min(1, stateElapsedMs / 160))
-    const kneelT = smoothstep(Math.max(0, Math.min(1, (stateElapsedMs - 110) / 300)))
-    const slumpT = smoothstep(Math.max(0, Math.min(1, (stateElapsedMs - 260) / 380)))
-    const floorThud =
-      stateElapsedMs > 580 && stateElapsedMs < 760
-        ? Math.sin(((stateElapsedMs - 580) / 180) * Math.PI) * -5
+    // 2 clear stages (3 crisp beats) matching IMG_1174 ("Panic Death 2") -> floor collapse:
+    // - 0.00s–0.45s (Drop to Knees): legs fold sharply underneath her, body drops onto knees, arms fall limp, head pitches down
+    // - 0.45s–0.70s (Brief Kneel Pause): hold kneeling pose for 0.25s with subtle forward sway so kneeling reads clearly
+    // - 0.70s–1.15s (Collapse to Floor): tip body smoothly ~84° down onto the floor with tiny landing settle bounce, stay down
+    const kneelT = smoothstep(Math.min(1, stateElapsedMs / 450))
+    const swayT =
+      stateElapsedMs >= 450 && stateElapsedMs < 700
+        ? Math.sin(((stateElapsedMs - 450) / 250) * Math.PI)
+        : 0
+    const collapseT = smoothstep(Math.max(0, Math.min(1, (stateElapsedMs - 700) / 450)))
+    const floorBounce =
+      stateElapsedMs > 1110 && stateElapsedMs < 1260
+        ? Math.sin(((stateElapsedMs - 1110) / 150) * Math.PI) * -5.5
         : 0
 
-    const torsoRot = lerp(0, 8, shockT) * (1 - kneelT) + lerp(0, -24, kneelT) + lerp(0, -40, slumpT)
-    const torsoTy =
-      lerp(0, -10, shockT) * (1 - kneelT) + lerp(0, 68, kneelT) + lerp(0, 46, slumpT) + floorThud
-    const torsoTx = lerp(0, -16, slumpT)
+    // Stage 1 kneel -> Stage 2 subtle sway -> Stage 3 tip ~84° onto floor
+    const torsoRot = lerp(0, -18, kneelT) - swayT * 5 + lerp(0, -66, collapseT)
+    const torsoTy = lerp(0, 64, kneelT) + swayT * 3 + lerp(0, 60, collapseT) + floorBounce
+    const torsoTx = lerp(0, -6, kneelT) + lerp(0, -20, collapseT)
 
     return {
       torso: { tx: torsoTx, ty: torsoTy, rot: torsoRot },
-      weapon: { tx: 0, ty: 0, rot: lerp(0, 14, slumpT) },
+      weapon: { tx: 0, ty: 0, rot: lerp(0, 6, kneelT) + lerp(0, 14, collapseT) },
       cloak_l: { tx: 0, ty: 0, rot: 0 },
       cloak_r: { tx: 0, ty: 0, rot: 0 },
       head: {
-        ty: lerp(0, 10, slumpT),
-        rot: lerp(0, -12, kneelT) + lerp(0, -10, slumpT),
+        ty: lerp(0, 6, kneelT) + lerp(0, 6, collapseT),
+        rot: lerp(0, -16, kneelT) - swayT * 4 + lerp(0, -6, collapseT),
       },
-      back_hair: { rot: lerp(0, 16, slumpT) },
+      back_hair: { rot: lerp(0, 8, kneelT) + lerp(0, 12, collapseT) },
       front_hair: { rot: 0 },
-      // Arms hang limp and heavy down toward/onto the floor
-      upper_arm_l: { rot: lerp(0, 26, kneelT) + lerp(0, 24, slumpT) },
-      lower_arm_l: { rot: lerp(0, 14, slumpT) },
-      hand_l: { rot: lerp(0, 12, slumpT) },
-      upper_arm_r: { rot: lerp(0, 24, kneelT) + lerp(0, 20, slumpT) },
-      lower_arm_r: { rot: lerp(0, 18, slumpT) },
-      hand_r: { rot: lerp(0, 10, slumpT) },
-      // Legs fold sharply beneath her into kneeling collapse (IMG_1174)
-      upper_leg_l: { rot: lerp(0, 56, kneelT) },
-      lower_leg_l: { rot: lerp(0, -104, kneelT) },
-      upper_leg_r: { rot: lerp(0, 46, kneelT) },
-      lower_leg_r: { rot: lerp(0, -96, kneelT) },
+      // Arms fall limp during kneel, then drape flat onto the floor on collapse
+      upper_arm_l: { rot: lerp(0, 26, kneelT) + lerp(0, 28, collapseT) },
+      lower_arm_l: { rot: lerp(0, 10, kneelT) + lerp(0, 12, collapseT) },
+      hand_l: { rot: lerp(0, 8, kneelT) + lerp(0, 8, collapseT) },
+      upper_arm_r: { rot: lerp(0, 24, kneelT) + lerp(0, 22, collapseT) },
+      lower_arm_r: { rot: lerp(0, 12, kneelT) + lerp(0, 14, collapseT) },
+      hand_r: { rot: lerp(0, 8, kneelT) + lerp(0, 8, collapseT) },
+      // Legs fold sharply underneath her during 0..0.45s and remain folded on the ground
+      upper_leg_l: { rot: lerp(0, 58, kneelT) - lerp(0, 10, collapseT) },
+      lower_leg_l: { rot: lerp(0, -108, kneelT) + lerp(0, 12, collapseT) },
+      upper_leg_r: { rot: lerp(0, 48, kneelT) - lerp(0, 8, collapseT) },
+      lower_leg_r: { rot: lerp(0, -100, kneelT) + lerp(0, 10, collapseT) },
     }
   }
 
   if (state === 'PANIC_IDLE') {
-    // Head tilted downward + violent rapid micro-trembling on head and arms
-    const micro = Math.sin(t * 58)
-    const micro2 = Math.cos(t * 47)
-    const shiver = Math.sin(t * 29)
+    // Head tilted downward with subtle shiver + toned-down tight nervous hand tremble (~58% calmer arms/hands)
+    const micro = Math.sin(t * 54)
+    const micro2 = Math.cos(t * 43)
+    const shiver = Math.sin(t * 26)
 
     return {
       torso: {
-        tx: micro * 2.8,
-        ty: 10 + Math.abs(shiver) * 2.5,
-        rot: -7 + micro2 * 2.6,
+        tx: micro * 1.8,
+        ty: 10 + Math.abs(shiver) * 2.0,
+        rot: -7 + micro2 * 1.8,
       },
       weapon: { tx: 0, ty: 0, rot: 0 },
       cloak_l: { tx: 0, ty: 0, rot: 0 },
       cloak_r: { tx: 0, ty: 0, rot: 0 },
       head: {
-        tx: -micro * 3.8,
-        ty: 8 + micro2 * 2.2,
-        rot: -16 + micro * 5.2,
+        tx: -micro * 2.6,
+        ty: 8 + micro2 * 1.6,
+        rot: -16 + micro * 3.8,
       },
-      back_hair: { rot: 4 + micro2 * 3.5 },
+      back_hair: { rot: 4 + micro2 * 2.4 },
       front_hair: { rot: 0 },
-      // Tense trembling arms slightly curled inward in front of chest
-      upper_arm_l: { tx: micro * 2, ty: 2, rot: 30 + micro * 6.5 },
-      lower_arm_l: { rot: 44 + micro2 * 8 },
-      hand_l: { rot: 14 + micro * 9 },
-      upper_arm_r: { tx: -micro * 2, ty: 2, rot: 34 + micro2 * 6.5 },
-      lower_arm_r: { rot: 42 + micro * 8 },
-      hand_r: { rot: 12 + micro2 * 9 },
-      upper_leg_l: { rot: -4 + shiver * 2 },
-      lower_leg_l: { rot: 8 - shiver * 2 },
-      upper_leg_r: { rot: 5 - shiver * 2 },
-      lower_leg_r: { rot: 8 + shiver * 2 },
+      // Tight, nervous tremble on curled arms/hands (reduced ~58% from previous amplitude)
+      upper_arm_l: { tx: micro * 0.8, ty: 2, rot: 30 + micro * 2.6 },
+      lower_arm_l: { rot: 44 + micro2 * 3.2 },
+      hand_l: { rot: 14 + micro * 3.6 },
+      upper_arm_r: { tx: -micro * 0.8, ty: 2, rot: 34 + micro2 * 2.6 },
+      lower_arm_r: { rot: 42 + micro * 3.2 },
+      hand_r: { rot: 12 + micro2 * 3.6 },
+      upper_leg_l: { rot: -4 + shiver * 1.4 },
+      lower_leg_l: { rot: 8 - shiver * 1.4 },
+      upper_leg_r: { rot: 5 - shiver * 1.4 },
+      lower_leg_r: { rot: 8 + shiver * 1.4 },
     }
   }
 
@@ -624,7 +628,7 @@ export const FRONT_PAGE_CLIP_DURATIONS_MS: Record<FrontPageClipName, number> = {
   panic_idle: 800, // rapid violent head/arm trembling loop
   panic_walk: 1500, // slow hunched exhausted panic shuffle (~2*pi / 4.2s)
   panic_run: 420, // rapid frantic sprint clutching head (~2*pi / 15.5s)
-  death: 1000, // drop to knees & collapse face-down onto floor (non-looping)
+  death: 1300, // 0-0.45s drop to knees -> 0.45-0.70s kneel pause -> 0.70-1.15s floor collapse + settle (non-looping)
 }
 
 /**

@@ -422,7 +422,7 @@ export function createBaseAnimationClip(clipName: LaverneClipName): LaverneAnima
   const durationMs = meta.defaultDurationMs
   // Dense periodic sampling with linear segments preserves smooth sine/scribble
   // velocity with ZERO flat plateaus or stutter at intermediate keyframes.
-  const sampleCount = clipName === 'work' ? 16 : 12
+  const sampleCount = clipName === 'work' || clipName === 'death' ? 16 : 12
   const linearCurve: BezierCurve = [0.33, 0.33, 0.67, 0.67]
 
   const defaultById = new Map<LavernePartId, LaverneRigPart>()

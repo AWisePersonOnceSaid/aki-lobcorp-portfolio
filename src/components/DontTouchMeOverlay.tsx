@@ -117,11 +117,12 @@ export function DontTouchMeOverlay() {
         pointerEvents: isStage1 || isStage2 || isWarning || isAllDie ? 'none' : 'auto',
       }}
     >
-      {/* EVENT 1 — WARNING (Mood Down): Fast full-screen official WebP + brief red warning flash */}
+      {/* EVENT 1 — WARNING (Mood Down): Fast full-screen official WebP (2.02s) + 480ms smooth fade-out */}
       {isWarning && (
         <div
           id="dtm-warning-overlay"
-          className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[#1A0305]/28"
+          key={`warn-wrap-${dontTouchAnimKey}`}
+          className="animate-dtm-warning-fade-out relative flex h-full w-full items-center justify-center overflow-hidden bg-[#1A0305]/28"
         >
           {/* Brief red warning vignette flash */}
           <div
