@@ -21,6 +21,7 @@ import {
 } from '../../data/portfolioData'
 import { DepartmentHeader } from '../DepartmentHeader'
 import { DepartmentRoomBackdrop } from '../DepartmentRoomBackdrop'
+import { DontTouchMeButton } from '../DontTouchMeButton'
 import { LaverneCompositePreview } from '../LaverneCompositePreview'
 
 interface WelfareTeamSectionProps {
@@ -480,6 +481,8 @@ export function WelfareTeamSection({ onJump }: WelfareTeamSectionProps) {
           </div>
         )}
       </div>
+
+      <DontTouchMeButton department="welfare" />
     </section>
   )
 }

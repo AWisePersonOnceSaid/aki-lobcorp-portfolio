@@ -3,6 +3,7 @@ import { useFacility } from '../../context/useFacility'
 import { LOBCORP_ASSETS } from '../../data/portfolioData'
 import { DepartmentHeader } from '../DepartmentHeader'
 import { DepartmentRoomBackdrop } from '../DepartmentRoomBackdrop'
+import { DontTouchMeButton } from '../DontTouchMeButton'
 
 /**
  * SAFETY TEAM (Netzach — Lower Asiyah Left Branch)
@@ -116,6 +117,8 @@ export function SafetyTeamSection() {
           </ol>
         </div>
       </div>
+
+      <DontTouchMeButton department="safety" />
     </section>
   )
 }

@@ -10,6 +10,7 @@ import {
 import { assetUrl } from '../../utils/assetUrl'
 import { DepartmentHeader } from '../DepartmentHeader'
 import { DepartmentRoomBackdrop } from '../DepartmentRoomBackdrop'
+import { DontTouchMeButton } from '../DontTouchMeButton'
 import { LaverneCompositePreview } from '../LaverneCompositePreview'
 
 const ITEMS_PER_PAGE = 6
@@ -350,6 +351,8 @@ export function CentralCommandSection({ onOpenLightbox }: CentralCommandSectionP
           />
         </button>
       </nav>
+
+      <DontTouchMeButton department="central" />
     </section>
   )
 }

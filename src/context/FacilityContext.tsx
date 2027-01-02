@@ -15,7 +15,7 @@ import {
   DAWN_ORDEAL_TYPES,
   type DawnOrdealType,
 } from '../data/laverneRig'
-import { PORTFOLIO_DATA, type PortfolioDataset } from '../data/portfolioData'
+import { PORTFOLIO_DATA, type DepartmentId, type PortfolioDataset } from '../data/portfolioData'
 import { useDeviceState } from '../hooks/useDeviceState'
 import { fetchLaverneAnimations, type LaverneAnimationMap } from '../lib/laverneAnimator'
 import { fetchLivePortfolioDataset } from '../lib/supabasePortfolio'
@@ -32,6 +32,25 @@ import {
   type LaverneRemoteAction,
   type SfxKind,
 } from './facilityContextStore'
+
+const ALL_DEPARTMENT_IDS: readonly DepartmentId[] = [
+  'control',
+  'information',
+  'safety',
+  'training',
+  'central',
+  'welfare',
+  'disciplinary',
+  'record',
+  'extraction',
+]
+
+function pickRandomDepartment(exclude?: DepartmentId): DepartmentId {
+  const pool = exclude
+    ? ALL_DEPARTMENT_IDS.filter((id) => id !== exclude)
+    : ALL_DEPARTMENT_IDS
+  return pool[Math.floor(Math.random() * pool.length)] ?? 'information'
+}
 
 const STORAGE_KEYS = {
   soundMuted: 'aki-lobcorp-sound-muted',
@@ -120,6 +139,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
   const [activeOrdeal, setActiveOrdeal] = useState<ActiveOrdeal | null>(null)
   const [activeDialogue, setActiveDialogue] = useState<ActiveDialogue | null>(null)
   const [laverneCommand, setLaverneCommand] = useState<LaverneCommand | null>(null)
+  const [dontTouchFloor, setDontTouchFloor] = useState<DepartmentId>(() => pickRandomDepartment())
   const [dontTouchPhase, setDontTouchPhase] = useState<DontTouchMePhase>(0)
   const [dontTouchShakeKey, setDontTouchShakeKey] = useState<number>(0)
   const hasAutoOrdealFired = false
@@ -410,6 +430,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       setActiveWorkEvent(null)
       setActiveDialogue(null)
       setUnlockedTiers({})
+      setDontTouchFloor((prev) => pickRandomDepartment(prev))
       setPhase('loading')
       if (typeof window !== 'undefined') {
         window.scrollTo({ top: 0, behavior: 'auto' })
@@ -670,6 +691,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       activeOrdeal,
       activeDialogue,
       laverneCommand,
+      dontTouchFloor,
       dontTouchPhase,
       dontTouchShakeKey,
       hasAutoOrdealFired,
@@ -713,6 +735,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       activeOrdeal,
       activeDialogue,
       laverneCommand,
+      dontTouchFloor,
       dontTouchPhase,
       dontTouchShakeKey,
       hasAutoOrdealFired,

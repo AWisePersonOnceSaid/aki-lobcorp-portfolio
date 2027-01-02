@@ -5,6 +5,7 @@ import { LOBCORP_ASSETS, type DepartmentId } from '../../data/portfolioData'
 import { assetUrl } from '../../utils/assetUrl'
 import { DepartmentHeader } from '../DepartmentHeader'
 import { DepartmentRoomBackdrop } from '../DepartmentRoomBackdrop'
+import { DontTouchMeButton } from '../DontTouchMeButton'
 import { LaverneCompositePreview } from '../LaverneCompositePreview'
 
 interface ControlTeamSectionProps {
@@ -275,6 +276,8 @@ export function ControlTeamSection({ onJump }: ControlTeamSectionProps) {
           <div className="h-3.5 w-full hazard-amber" />
         </aside>
       </div>
+
+      <DontTouchMeButton department="control" />
     </section>
   )
 }

@@ -1,6 +1,7 @@
 import { LOBCORP_ASSETS } from '../../data/portfolioData'
 import { DepartmentHeader } from '../DepartmentHeader'
 import { DepartmentRoomBackdrop } from '../DepartmentRoomBackdrop'
+import { DontTouchMeButton } from '../DontTouchMeButton'
 import { AnonymousDoodlePad } from './AnonymousDoodlePad'
 
 /**
@@ -33,6 +34,8 @@ export function DisciplinaryTeamSection() {
       </h2>
 
       <AnonymousDoodlePad />
+
+      <DontTouchMeButton department="disciplinary" />
     </section>
   )
 }

@@ -4,6 +4,7 @@ import { useFacility } from '../../context/useFacility'
 import { LOBCORP_ASSETS } from '../../data/portfolioData'
 import { DepartmentHeader } from '../DepartmentHeader'
 import { DepartmentRoomBackdrop } from '../DepartmentRoomBackdrop'
+import { DontTouchMeButton } from '../DontTouchMeButton'
 
 /**
  * EXTRACTION TEAM (Binah — Atziluth Bottom Layer, Black & Gold `#D4AF37`)
@@ -160,6 +161,8 @@ export function ExtractionTeamSection() {
           )
         })}
       </div>
+
+      <DontTouchMeButton department="extraction" />
     </section>
   )
 }

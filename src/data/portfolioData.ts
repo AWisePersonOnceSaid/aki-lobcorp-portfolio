@@ -782,8 +782,8 @@ export const LOBCORP_ASSETS = {
     ],
   },
   dontTouchMe: {
-    button: '/assets/lobcorp/dont_touch_me/dont_touch_me_button.png',
-    box: '/assets/lobcorp/dont_touch_me/dont_touch_me_box.png',
+    box: '/assets/lobcorp/dont_touch_me/dtm_box.png',
+    plunger: '/assets/lobcorp/dont_touch_me/dtm_plunger.png',
     glassCrack1: '/assets/lobcorp/dont_touch_me/glass_crack_1.png',
     glassCrack2: '/assets/lobcorp/dont_touch_me/glass_crack_2.png',
     glassCrack3: '/assets/lobcorp/dont_touch_me/glass_crack_3.png',

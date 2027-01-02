@@ -2,6 +2,7 @@ import { createContext } from 'react'
 import type { DialogueLine } from '../data/dialogues'
 import type { DawnOrdealType } from '../data/laverneRig'
 import type {
+  DepartmentId,
   PortfolioDataset,
   RiskLevel,
   WorkType,
@@ -86,6 +87,7 @@ export interface FacilityContextValue extends DeviceState {
   activeOrdeal: ActiveOrdeal | null
   activeDialogue: ActiveDialogue | null
   laverneCommand: LaverneCommand | null
+  dontTouchFloor: DepartmentId
   dontTouchPhase: DontTouchMePhase
   dontTouchShakeKey: number
   hasAutoOrdealFired: boolean

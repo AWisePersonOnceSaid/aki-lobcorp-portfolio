@@ -4,6 +4,7 @@ import { useFacility } from '../../context/useFacility'
 import { LOBCORP_ASSETS, type DepartmentId } from '../../data/portfolioData'
 import { DepartmentHeader } from '../DepartmentHeader'
 import { DepartmentRoomBackdrop } from '../DepartmentRoomBackdrop'
+import { DontTouchMeButton } from '../DontTouchMeButton'
 
 interface TrainingTeamSectionProps {
   onJump: (id: DepartmentId) => void
@@ -188,6 +189,8 @@ export function TrainingTeamSection({ onJump }: TrainingTeamSectionProps) {
           </button>
         </div>
       </div>
+
+      <DontTouchMeButton department="training" />
     </section>
   )
 }
