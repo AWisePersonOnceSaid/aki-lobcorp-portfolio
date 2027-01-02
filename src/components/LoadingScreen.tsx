@@ -21,9 +21,9 @@ export function LoadingScreen() {
     viewport,
     instantView,
     soundMuted,
-    bgmVolume,
+    masterVolume,
     toggleSoundMuted,
-    setBgmVolume,
+    setMasterVolume,
     toggleInstantView,
     startDay,
     enterPlainPortfolio,
@@ -175,6 +175,21 @@ export function LoadingScreen() {
                     {soundMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
                     {soundMuted ? 'MUTED' : 'ENABLED'}
                   </button>
+                </div>
+                <div>
+                  <div className="mb-1 flex items-center justify-between text-[11px] text-[#A9A86D] uppercase">
+                    <span>MASTER VOLUME (BGM &amp; SFX)</span>
+                    <span>{Math.round(masterVolume * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={Math.round(masterVolume * 100)}
+                    onChange={(e) => setMasterVolume(Number(e.target.value) / 100)}
+                    aria-label="Master volume for music and sound effects"
+                    className="h-2 w-full cursor-pointer accent-[#FAF8A0]"
+                  />
                 </div>
                 <div className="flex items-center justify-between gap-2 border-t border-[#26261E] pt-3">
                   <span className="text-xs text-[#DEDBA2] uppercase">SKIP ANIMATIONS</span>
@@ -374,16 +389,16 @@ export function LoadingScreen() {
 
               <div>
                 <div className="mb-1 flex items-center justify-between text-[10px] text-[#A9A86D] uppercase">
-                  <span>BGM VOLUME</span>
-                  <span>{Math.round(bgmVolume * 100)}%</span>
+                  <span>MASTER VOLUME (BGM &amp; SFX)</span>
+                  <span>{Math.round(masterVolume * 100)}%</span>
                 </div>
                 <input
                   type="range"
                   min={0}
                   max={100}
-                  value={Math.round(bgmVolume * 100)}
-                  onChange={(e) => setBgmVolume(Number(e.target.value) / 100)}
-                  aria-label="Background music volume"
+                  value={Math.round(masterVolume * 100)}
+                  onChange={(e) => setMasterVolume(Number(e.target.value) / 100)}
+                  aria-label="Master volume for music and sound effects"
                   className="h-1.5 w-full cursor-pointer accent-[#FAF8A0]"
                 />
               </div>

@@ -86,6 +86,8 @@ export interface FacilityContextValue extends DeviceState {
   phase: FacilityPhase
   soundMuted: boolean
   bgmTrack: BgmTrackId
+  masterVolume: number
+  /** Alias of `masterVolume` kept for backwards compatibility */
   bgmVolume: number
   instantView: boolean
   plainMode: boolean
@@ -104,6 +106,8 @@ export interface FacilityContextValue extends DeviceState {
   hasAutoOrdealFired: boolean
   toggleSoundMuted: () => void
   selectBgmTrack: (track: BgmTrackId) => void
+  setMasterVolume: (volume: number) => void
+  /** Alias of `setMasterVolume` kept for backwards compatibility */
   setBgmVolume: (volume: number) => void
   toggleInstantView: () => void
   setPlainMode: (enabled: boolean) => void

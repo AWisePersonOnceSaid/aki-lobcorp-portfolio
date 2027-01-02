@@ -71,14 +71,14 @@ export function WelfareTeamSection({ onJump }: WelfareTeamSectionProps) {
   const {
     portfolioData,
     bgmTrack,
-    bgmVolume,
+    masterVolume,
     soundMuted,
     plainMode,
     supportsLaverne,
     showSprite,
     activeOrdeal,
     selectBgmTrack,
-    setBgmVolume,
+    setMasterVolume,
     toggleSoundMuted,
     togglePlainMode,
     toggleShowSprite,
@@ -92,7 +92,7 @@ export function WelfareTeamSection({ onJump }: WelfareTeamSectionProps) {
 
   const slots = portfolioData.commissionSlots
   const openCount = slots.filter((s) => s.status === 'OPEN').length
-  const volumePercent = Math.round(bgmVolume * 100)
+  const volumePercent = Math.round(masterVolume * 100)
   const isOrdealLive = Boolean(activeOrdeal && activeOrdeal.status === 'active')
 
   const switchMode = (next: WelfareMode) => {
@@ -336,41 +336,49 @@ export function WelfareTeamSection({ onJump }: WelfareTeamSectionProps) {
                 </button>
               </div>
 
-              {/* Volume Slider & Mute Toggle */}
-              <div className="mt-3 flex items-center gap-3">
-                <button
-                  id="jukebox-mute-btn"
-                  type="button"
-                  onClick={toggleSoundMuted}
-                  className={`inline-flex cursor-pointer items-center gap-1.5 border px-2.5 py-1.5 font-mono text-[10px] font-bold uppercase transition-colors ${
-                    soundMuted
-                      ? 'border-[#E63946] bg-[#E63946]/20 text-[#FF8A93]'
-                      : 'border-[#2B4878] bg-[#101C33] text-[#93C5FD] hover:border-[#60A5FA]'
-                  }`}
-                >
-                  {soundMuted ? (
-                    <VolumeX className="h-3.5 w-3.5" />
-                  ) : (
-                    <Volume2 className="h-3.5 w-3.5" />
-                  )}
-                  <span>{soundMuted ? 'UNMUTE' : 'MUTE'}</span>
-                </button>
+              {/* Master Volume Slider & Mute Toggle (scales BGM + all SFX together) */}
+              <div className="mt-3 space-y-1.5">
+                <div className="flex items-center justify-between font-mono text-[10px] tracking-[0.1em] text-[#7FA6DE] uppercase">
+                  <span>MASTER VOLUME (BGM &amp; SFX)</span>
+                  <span className="font-bold text-[#93C5FD]">
+                    {soundMuted ? `${volumePercent}% (MUTED)` : `${volumePercent}%`}
+                  </span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <button
+                    id="jukebox-mute-btn"
+                    type="button"
+                    onClick={toggleSoundMuted}
+                    className={`inline-flex cursor-pointer items-center gap-1.5 border px-2.5 py-1.5 font-mono text-[10px] font-bold uppercase transition-colors ${
+                      soundMuted
+                        ? 'border-[#E63946] bg-[#E63946]/20 text-[#FF8A93]'
+                        : 'border-[#2B4878] bg-[#101C33] text-[#93C5FD] hover:border-[#60A5FA]'
+                    }`}
+                  >
+                    {soundMuted ? (
+                      <VolumeX className="h-3.5 w-3.5" />
+                    ) : (
+                      <Volume2 className="h-3.5 w-3.5" />
+                    )}
+                    <span>{soundMuted ? 'UNMUTE' : 'MUTE'}</span>
+                  </button>
 
-                <label htmlFor="jukebox-volume-slider" className="sr-only">
-                  Facility Music Volume
-                </label>
-                <input
-                  id="jukebox-volume-slider"
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={volumePercent}
-                  onChange={(e) => setBgmVolume(Number(e.target.value) / 100)}
-                  className="h-1.5 flex-1 cursor-pointer accent-[#3B82F6]"
-                />
-                <span className="w-10 text-right font-mono text-[11px] font-bold text-[#93C5FD]">
-                  {volumePercent}%
-                </span>
+                  <label htmlFor="jukebox-volume-slider" className="sr-only">
+                    Master Volume for Facility Music and Sound Effects
+                  </label>
+                  <input
+                    id="jukebox-volume-slider"
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={volumePercent}
+                    onChange={(e) => setMasterVolume(Number(e.target.value) / 100)}
+                    className="h-1.5 flex-1 cursor-pointer accent-[#3B82F6]"
+                  />
+                  <span className="w-10 text-right font-mono text-[11px] font-bold text-[#93C5FD]">
+                    {volumePercent}%
+                  </span>
+                </div>
               </div>
             </div>
 

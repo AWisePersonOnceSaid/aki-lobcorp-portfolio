@@ -19,7 +19,7 @@ import { PORTFOLIO_DATA, type DepartmentId, type PortfolioDataset } from '../dat
 import { useDeviceState } from '../hooks/useDeviceState'
 import { fetchLaverneAnimations, type LaverneAnimationMap } from '../lib/laverneAnimator'
 import { fetchLivePortfolioDataset } from '../lib/supabasePortfolio'
-import { soundEngine, type BgmTrackId } from '../utils/soundEngine'
+import { DEFAULT_MASTER_VOLUME, soundEngine, type BgmTrackId } from '../utils/soundEngine'
 import {
   FacilityContext,
   type ActiveDialogue,
@@ -54,6 +54,7 @@ function pickRandomDepartment(exclude?: DepartmentId): DepartmentId {
 
 const STORAGE_KEYS = {
   soundMuted: 'aki-lobcorp-sound-muted',
+  masterVolume: 'aki-lobcorp-master-volume',
   instantView: 'aki-lobcorp-instant-view',
   plainMode: 'aki-lobcorp-plain-mode',
   showSprite: 'aki-lobcorp-show-sprite',
@@ -74,6 +75,19 @@ function readStoredBoolean(key: string, fallback: boolean): boolean {
     if (raw === 'true') return true
     if (raw === 'false') return false
     return fallback
+  } catch {
+    return fallback
+  }
+}
+
+function readStoredVolume(key: string, fallback: number): number {
+  if (typeof window === 'undefined') return fallback
+  try {
+    const raw = window.localStorage.getItem(key)
+    if (raw === null) return fallback
+    const parsed = Number(raw)
+    if (!Number.isFinite(parsed)) return fallback
+    return Math.max(0, Math.min(1, parsed))
   } catch {
     return fallback
   }
@@ -118,7 +132,9 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
     readStoredBoolean(STORAGE_KEYS.soundMuted, false),
   )
   const [bgmTrack, setBgmTrack] = useState<BgmTrackId>('neutral')
-  const [bgmVolume, setBgmVolumeState] = useState<number>(0.35)
+  const [masterVolume, setMasterVolumeState] = useState<number>(() =>
+    readStoredVolume(STORAGE_KEYS.masterVolume, DEFAULT_MASTER_VOLUME),
+  )
   const [instantView, setInstantView] = useState<boolean>(() => {
     const stored = readStoredBoolean(STORAGE_KEYS.instantView, false)
     if (stored) return true
@@ -230,6 +246,15 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
   }, [soundMuted])
 
   useEffect(() => {
+    soundEngine.setMasterVolume(masterVolume)
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.masterVolume, String(masterVolume))
+    } catch {
+      // ignore storage errors
+    }
+  }, [masterVolume])
+
+  useEffect(() => {
     return () => {
       clearOrdealTimers()
       soundEngine.stopAllMusic()
@@ -339,10 +364,10 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
     soundEngine.selectTrack(track, soundMutedRef.current)
   }, [])
 
-  const setBgmVolume = useCallback((vol: number) => {
+  const setMasterVolume = useCallback((vol: number) => {
     const clamped = Math.max(0, Math.min(1, vol))
-    setBgmVolumeState(clamped)
-    soundEngine.setBgmVolume(clamped)
+    setMasterVolumeState(clamped)
+    soundEngine.setMasterVolume(clamped)
   }, [])
 
   const dispatchLaverneAction = useCallback((action: LaverneRemoteAction) => {
@@ -776,7 +801,8 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       phase,
       soundMuted,
       bgmTrack,
-      bgmVolume,
+      masterVolume,
+      bgmVolume: masterVolume,
       instantView,
       plainMode,
       showSprite,
@@ -794,7 +820,8 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       hasAutoOrdealFired,
       toggleSoundMuted,
       selectBgmTrack,
-      setBgmVolume,
+      setMasterVolume,
+      setBgmVolume: setMasterVolume,
       toggleInstantView,
       setPlainMode,
       togglePlainMode,
@@ -823,7 +850,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       phase,
       soundMuted,
       bgmTrack,
-      bgmVolume,
+      masterVolume,
       instantView,
       plainMode,
       showSprite,
@@ -841,7 +868,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       hasAutoOrdealFired,
       toggleSoundMuted,
       selectBgmTrack,
-      setBgmVolume,
+      setMasterVolume,
       toggleInstantView,
       setPlainMode,
       togglePlainMode,
