@@ -22,11 +22,17 @@ export interface AudioMixConfig {
   bgm_neutral: number
   bgm_warning: number
   ui_clicks: number
+  sfx_hover: number
+  sfx_click: number
   sfx_glass: number
   sfx_warning_click: number
   sfx_all_die: number
   sfx_dont_touch_me: number
   sfx_tv_static: number
+  angela_voice_pitch: number
+  angela_voice_vol: number
+  laverne_voice_pitch: number
+  laverne_voice_vol: number
 }
 
 export type AudioMixKey = keyof AudioMixConfig
@@ -36,24 +42,54 @@ export const DEFAULT_AUDIO_MIX: AudioMixConfig = {
   bgm_neutral: 0.55,
   bgm_warning: 0.55,
   ui_clicks: 0.85,
+  sfx_hover: 0.65,
+  sfx_click: 0.85,
   sfx_glass: 0.65,
   sfx_warning_click: 0.7,
   sfx_all_die: 0.6,
   sfx_dont_touch_me: 0.25,
   sfx_tv_static: 0.35,
+  angela_voice_pitch: 320,
+  angela_voice_vol: 0.65,
+  laverne_voice_pitch: 540,
+  laverne_voice_vol: 0.7,
 }
 
-/** Max allowed gain per channel (SFX & UI channels support up to 300% boost via Web Audio GainNode) */
+export const AUDIO_MIX_MIN: Record<AudioMixKey, number> = {
+  master: 0,
+  bgm_neutral: 0,
+  bgm_warning: 0,
+  ui_clicks: 0,
+  sfx_hover: 0,
+  sfx_click: 0,
+  sfx_glass: 0,
+  sfx_warning_click: 0,
+  sfx_all_die: 0,
+  sfx_dont_touch_me: 0,
+  sfx_tv_static: 0,
+  angela_voice_pitch: 150,
+  angela_voice_vol: 0,
+  laverne_voice_pitch: 150,
+  laverne_voice_vol: 0,
+}
+
+/** Max allowed value per channel (SFX, UI & voice volumes support up to 300% boost via Web Audio GainNode; pitches up to 900 Hz) */
 export const AUDIO_MIX_MAX: Record<AudioMixKey, number> = {
   master: 1,
   bgm_neutral: 1,
   bgm_warning: 1,
   ui_clicks: 3,
+  sfx_hover: 3,
+  sfx_click: 3,
   sfx_glass: 3,
   sfx_warning_click: 3,
   sfx_all_die: 3,
   sfx_dont_touch_me: 3,
   sfx_tv_static: 3,
+  angela_voice_pitch: 900,
+  angela_voice_vol: 3,
+  laverne_voice_pitch: 900,
+  laverne_voice_vol: 3,
 }
 
 export type DepartmentId =

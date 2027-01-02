@@ -1,5 +1,6 @@
 import {
   AUDIO_MIX_MAX,
+  AUDIO_MIX_MIN,
   DEFAULT_AUDIO_MIX,
   DEFAULT_GALLERY_CATEGORIES,
   PORTFOLIO_DATA,
@@ -235,8 +236,11 @@ function asGalleryCategories(value: unknown, fallback: string[]): string[] {
 function clampMixChannel(key: AudioMixKey, raw: unknown, fallback: number): number {
   const num = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : NaN
   if (!Number.isFinite(num)) return fallback
+  const min = AUDIO_MIX_MIN[key]
   const max = AUDIO_MIX_MAX[key]
-  return Math.max(0, Math.min(max, Math.round(num * 100) / 100))
+  const isPitch = key === 'angela_voice_pitch' || key === 'laverne_voice_pitch'
+  const rounded = isPitch ? Math.round(num) : Math.round(num * 100) / 100
+  return Math.max(min, Math.min(max, rounded))
 }
 
 export function asAudioMix(value: unknown, fallback: AudioMixConfig = DEFAULT_AUDIO_MIX): AudioMixConfig {
@@ -247,11 +251,17 @@ export function asAudioMix(value: unknown, fallback: AudioMixConfig = DEFAULT_AU
     bgm_neutral: clampMixChannel('bgm_neutral', obj.bgm_neutral, fallback.bgm_neutral),
     bgm_warning: clampMixChannel('bgm_warning', obj.bgm_warning, fallback.bgm_warning),
     ui_clicks: clampMixChannel('ui_clicks', obj.ui_clicks, fallback.ui_clicks),
+    sfx_hover: clampMixChannel('sfx_hover', obj.sfx_hover, fallback.sfx_hover),
+    sfx_click: clampMixChannel('sfx_click', obj.sfx_click, fallback.sfx_click),
     sfx_glass: clampMixChannel('sfx_glass', obj.sfx_glass, fallback.sfx_glass),
     sfx_warning_click: clampMixChannel('sfx_warning_click', obj.sfx_warning_click, fallback.sfx_warning_click),
     sfx_all_die: clampMixChannel('sfx_all_die', obj.sfx_all_die, fallback.sfx_all_die),
     sfx_dont_touch_me: clampMixChannel('sfx_dont_touch_me', obj.sfx_dont_touch_me, fallback.sfx_dont_touch_me),
     sfx_tv_static: clampMixChannel('sfx_tv_static', obj.sfx_tv_static, fallback.sfx_tv_static),
+    angela_voice_pitch: clampMixChannel('angela_voice_pitch', obj.angela_voice_pitch, fallback.angela_voice_pitch),
+    angela_voice_vol: clampMixChannel('angela_voice_vol', obj.angela_voice_vol, fallback.angela_voice_vol),
+    laverne_voice_pitch: clampMixChannel('laverne_voice_pitch', obj.laverne_voice_pitch, fallback.laverne_voice_pitch),
+    laverne_voice_vol: clampMixChannel('laverne_voice_vol', obj.laverne_voice_vol, fallback.laverne_voice_vol),
   }
 }
 

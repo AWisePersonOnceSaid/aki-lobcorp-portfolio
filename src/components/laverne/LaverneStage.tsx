@@ -334,8 +334,12 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
         const nextChars = prev.visibleChars + 1
         const ch = prev.fullText[nextChars - 1]
         setMouth(charToMouthVariant(ch))
-        if (ch && ch !== ' ' && nextChars % 2 === 1) {
-          playSfxRef.current('textBlip')
+        if (
+          ch &&
+          /[A-Za-z0-9\u00C0-\u024F\u0E00-\u0E7F]/.test(ch) &&
+          nextChars % 2 === 1
+        ) {
+          playSfxRef.current('laverneVoice', ch)
         }
         const finished = nextChars >= prev.fullText.length
         if (finished) {

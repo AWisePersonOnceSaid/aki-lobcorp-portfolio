@@ -149,7 +149,7 @@ export function AngelaDialogueOverlay({
     }, FADE_OUT_MS)
   }, [instantView, onComplete, plainMode])
 
-  // Typewriter character interval + soft Web Audio text-blip
+  // Typewriter character interval + Animal Crossing-style Angela voice blips
   useEffect(() => {
     if (!currentLine || instantView || isClosing) return
     if (charCount >= fullText.length) return
@@ -157,10 +157,10 @@ export function AngelaDialogueOverlay({
     const timer = window.setTimeout(() => {
       const nextChar = fullText[charCount]
       setCharCount((c) => c + 1)
-      if (nextChar && !/\s/.test(nextChar)) {
+      if (nextChar && /[A-Za-z0-9\u00C0-\u024F\u0E00-\u0E7F]/.test(nextChar)) {
         blipCounterRef.current += 1
         if (blipCounterRef.current % 2 === 1) {
-          playSfx('textBlip')
+          playSfx('angelaVoice', nextChar)
         }
       }
     }, CHAR_INTERVAL_MS)

@@ -46,11 +46,17 @@ alter table public.site_settings
     "bgm_neutral": 0.55,
     "bgm_warning": 0.55,
     "ui_clicks": 0.85,
+    "sfx_hover": 0.65,
+    "sfx_click": 0.85,
     "sfx_glass": 0.65,
     "sfx_warning_click": 0.70,
     "sfx_all_die": 0.60,
     "sfx_dont_touch_me": 0.25,
-    "sfx_tv_static": 0.35
+    "sfx_tv_static": 0.35,
+    "angela_voice_pitch": 320,
+    "angela_voice_vol": 0.65,
+    "laverne_voice_pitch": 540,
+    "laverne_voice_vol": 0.70
   }'::jsonb;
 
 -- Commission pricing tiers (ZAYIN / TETH / HE / WAW / ALEPH Containment Units)

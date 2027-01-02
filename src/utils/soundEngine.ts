@@ -1,5 +1,6 @@
 import {
   AUDIO_MIX_MAX,
+  AUDIO_MIX_MIN,
   DEFAULT_AUDIO_MIX,
   type AudioMixConfig,
   type AudioMixKey,
@@ -8,10 +9,14 @@ import { assetUrl } from './assetUrl'
 
 export type WorkOutcome = 'GOOD' | 'NORMAL' | 'BAD'
 export type BgmTrackId = 'neutral' | 'ordeal'
+export type CharacterVoiceId = 'angela' | 'laverne'
 
 export const DEFAULT_MASTER_VOLUME = DEFAULT_AUDIO_MIX.master
 
-export type MixChannelKey = Exclude<AudioMixKey, 'master'>
+export type MixChannelKey = Exclude<
+  AudioMixKey,
+  'master' | 'angela_voice_pitch' | 'laverne_voice_pitch'
+>
 
 type DtmSfxKind =
   | 'glass1'
@@ -29,7 +34,9 @@ interface ActiveVoice {
   setGain: (nextGain: number) => void
 }
 
-const AUDIO_CACHE_BUST = 'v3'
+const AUDIO_CACHE_BUST = 'v4'
+const HOVER_DEBOUNCE_MS = 45
+const CLICK_DEDUPE_MS = 35
 
 function audioAssetUrl(path: string): string {
   const resolved = assetUrl(path)
@@ -50,14 +57,19 @@ function clampBoost(value: number): number {
   return clampRange(value, 0, 3)
 }
 
+function isSpeakableChar(ch?: string): boolean {
+  if (!ch) return false
+  return /[A-Za-z0-9\u00C0-\u024F\u0E00-\u0E7F]/.test(ch)
+}
+
 /**
  * Unified Facility Audio Manager:
  * - HTML5 Audio BGM manager for `Neutral 01` and `First Warning` (0–100%).
  * - Web Audio API `AudioContext` + `AudioBufferSourceNode` + `GainNode` pipeline
- *   for ALL `.mp3` SFX (supporting 0%–300% boost cleanly past HTMLAudio's 1.0 cap,
- *   shared identically by both the live site and `/admin` -> `8. AUDIO MIXER` TEST).
- * - Web Audio API synthesized UI clicks, PE/NE-Box ticks, and Angela blips routed
- *   through `uiGainNode` (supporting 0%–300% boost).
+ *   for ALL `.mp3` SFX including `hover.mp3` & `click.mp3` (0%–300% boost).
+ * - Animal Crossing / Undertale-style customizable typewriter voices for Angela
+ *   and Laverne (150–900 Hz pitch + 0%–300% volume).
+ * - Web Audio API synthesized PE/NE-Box ticks & alert cues routed through `uiGainNode`.
  */
 class FacilitySoundEngine {
   private ctx: AudioContext | null = null
@@ -75,11 +87,17 @@ class FacilitySoundEngine {
   // Active playing live SFX voices (for real-time slider updates and mute/stop)
   private activeLiveVoices = new Set<ActiveVoice>()
 
-  // Dedicated Admin Mixer preview voice (isolated from public BGM/mute)
+  // Dedicated Admin Mixer preview voice & voice-sample timers (isolated from public BGM/mute)
   private activePreviewVoice: ActiveVoice | null = null
+  private previewVoiceTimers: number[] = []
   private previewSessionToken = 0
   private previewGlassIndex = 0
   private previewWarningIndex = 0
+
+  // Debounce / dedupe timestamps for crisp UI hover & click SFX
+  private lastHoverAt = 0
+  private lastClickAt = 0
+  private lastExplicitSfxAt = 0
 
   private isMuted = false
   private isDayActive = false
@@ -89,7 +107,7 @@ class FacilitySoundEngine {
   private mix: AudioMixConfig = { ...DEFAULT_AUDIO_MIX }
   private retryUnlockBound = false
 
-  /** Effective GainNode gain (0.0 – 3.0) for Web Audio SFX & UI channels */
+  /** Effective GainNode gain (0.0 – 3.0) for Web Audio SFX, UI & Voice channels */
   private getChannelGain(channel: MixChannelKey): number {
     if (this.isMuted) return 0
     return clampBoost(this.masterVolume * this.mix[channel])
@@ -148,7 +166,11 @@ class FacilitySoundEngine {
 
   private syncActiveLiveVoices() {
     for (const voice of this.activeLiveVoices) {
-      if (voice.channel !== 'master') {
+      if (
+        voice.channel !== 'master' &&
+        voice.channel !== 'angela_voice_pitch' &&
+        voice.channel !== 'laverne_voice_pitch'
+      ) {
         voice.setGain(this.getChannelGain(voice.channel))
       }
     }
@@ -263,26 +285,80 @@ class FacilitySoundEngine {
    */
   setAudioMix(nextMix: Partial<AudioMixConfig>) {
     this.mix = {
-      master: clampRange(nextMix.master ?? this.mix.master, 0, AUDIO_MIX_MAX.master),
-      bgm_neutral: clampRange(nextMix.bgm_neutral ?? this.mix.bgm_neutral, 0, AUDIO_MIX_MAX.bgm_neutral),
-      bgm_warning: clampRange(nextMix.bgm_warning ?? this.mix.bgm_warning, 0, AUDIO_MIX_MAX.bgm_warning),
-      ui_clicks: clampRange(nextMix.ui_clicks ?? this.mix.ui_clicks, 0, AUDIO_MIX_MAX.ui_clicks),
-      sfx_glass: clampRange(nextMix.sfx_glass ?? this.mix.sfx_glass, 0, AUDIO_MIX_MAX.sfx_glass),
+      master: clampRange(nextMix.master ?? this.mix.master, AUDIO_MIX_MIN.master, AUDIO_MIX_MAX.master),
+      bgm_neutral: clampRange(
+        nextMix.bgm_neutral ?? this.mix.bgm_neutral,
+        AUDIO_MIX_MIN.bgm_neutral,
+        AUDIO_MIX_MAX.bgm_neutral,
+      ),
+      bgm_warning: clampRange(
+        nextMix.bgm_warning ?? this.mix.bgm_warning,
+        AUDIO_MIX_MIN.bgm_warning,
+        AUDIO_MIX_MAX.bgm_warning,
+      ),
+      ui_clicks: clampRange(
+        nextMix.ui_clicks ?? this.mix.ui_clicks,
+        AUDIO_MIX_MIN.ui_clicks,
+        AUDIO_MIX_MAX.ui_clicks,
+      ),
+      sfx_hover: clampRange(
+        nextMix.sfx_hover ?? this.mix.sfx_hover,
+        AUDIO_MIX_MIN.sfx_hover,
+        AUDIO_MIX_MAX.sfx_hover,
+      ),
+      sfx_click: clampRange(
+        nextMix.sfx_click ?? this.mix.sfx_click,
+        AUDIO_MIX_MIN.sfx_click,
+        AUDIO_MIX_MAX.sfx_click,
+      ),
+      sfx_glass: clampRange(
+        nextMix.sfx_glass ?? this.mix.sfx_glass,
+        AUDIO_MIX_MIN.sfx_glass,
+        AUDIO_MIX_MAX.sfx_glass,
+      ),
       sfx_warning_click: clampRange(
         nextMix.sfx_warning_click ?? this.mix.sfx_warning_click,
-        0,
+        AUDIO_MIX_MIN.sfx_warning_click,
         AUDIO_MIX_MAX.sfx_warning_click,
       ),
-      sfx_all_die: clampRange(nextMix.sfx_all_die ?? this.mix.sfx_all_die, 0, AUDIO_MIX_MAX.sfx_all_die),
+      sfx_all_die: clampRange(
+        nextMix.sfx_all_die ?? this.mix.sfx_all_die,
+        AUDIO_MIX_MIN.sfx_all_die,
+        AUDIO_MIX_MAX.sfx_all_die,
+      ),
       sfx_dont_touch_me: clampRange(
         nextMix.sfx_dont_touch_me ?? this.mix.sfx_dont_touch_me,
-        0,
+        AUDIO_MIX_MIN.sfx_dont_touch_me,
         AUDIO_MIX_MAX.sfx_dont_touch_me,
       ),
       sfx_tv_static: clampRange(
         nextMix.sfx_tv_static ?? this.mix.sfx_tv_static,
-        0,
+        AUDIO_MIX_MIN.sfx_tv_static,
         AUDIO_MIX_MAX.sfx_tv_static,
+      ),
+      angela_voice_pitch: Math.round(
+        clampRange(
+          nextMix.angela_voice_pitch ?? this.mix.angela_voice_pitch,
+          AUDIO_MIX_MIN.angela_voice_pitch,
+          AUDIO_MIX_MAX.angela_voice_pitch,
+        ),
+      ),
+      angela_voice_vol: clampRange(
+        nextMix.angela_voice_vol ?? this.mix.angela_voice_vol,
+        AUDIO_MIX_MIN.angela_voice_vol,
+        AUDIO_MIX_MAX.angela_voice_vol,
+      ),
+      laverne_voice_pitch: Math.round(
+        clampRange(
+          nextMix.laverne_voice_pitch ?? this.mix.laverne_voice_pitch,
+          AUDIO_MIX_MIN.laverne_voice_pitch,
+          AUDIO_MIX_MAX.laverne_voice_pitch,
+        ),
+      ),
+      laverne_voice_vol: clampRange(
+        nextMix.laverne_voice_vol ?? this.mix.laverne_voice_vol,
+        AUDIO_MIX_MIN.laverne_voice_vol,
+        AUDIO_MIX_MAX.laverne_voice_vol,
       ),
     }
     this.syncUiGainNode()
@@ -673,6 +749,7 @@ class FacilitySoundEngine {
     const spec = map[kind]
     const gain = this.getChannelGain(spec.channel)
     if (gain <= 0) return
+    this.lastExplicitSfxAt = typeof performance !== 'undefined' ? performance.now() : Date.now()
 
     this.playWebAudioSfx({
       path: spec.path,
@@ -840,6 +917,10 @@ class FacilitySoundEngine {
   // =========================================================================
   stopPreview() {
     this.previewSessionToken += 1
+    for (const timerId of this.previewVoiceTimers) {
+      window.clearTimeout(timerId)
+    }
+    this.previewVoiceTimers = []
     if (this.activePreviewVoice) {
       this.activePreviewVoice.stop()
       this.activePreviewVoice = null
@@ -849,6 +930,7 @@ class FacilitySoundEngine {
   updatePreviewMix(draftMix: AudioMixConfig) {
     if (!this.activePreviewVoice) return
     const key = this.activePreviewVoice.channel
+    if (key === 'angela_voice_pitch' || key === 'laverne_voice_pitch') return
     const channelGain = key === 'master' ? draftMix.bgm_neutral : draftMix[key]
     this.activePreviewVoice.setGain(draftMix.master * channelGain)
   }
@@ -869,10 +951,10 @@ class FacilitySoundEngine {
               { freq: 1174.66, dur: 0.18, type: 'triangle', gain: 0.56, delay: 0.15 },
             ]
           : [
-              { freq: 740, dur: 0.045, type: 'square', gain: 0.55, delay: 0 },
-              { freq: 580, dur: 0.055, type: 'triangle', gain: 0.52, delay: 0.12 },
-              { freq: 720, dur: 0.055, type: 'triangle', gain: 0.52, delay: 0.21 },
-              { freq: 880, dur: 0.06, type: 'triangle', gain: 0.54, delay: 0.3 },
+              { freq: 520, dur: 0.055, type: 'triangle', gain: 0.52, delay: 0 },
+              { freq: 650, dur: 0.055, type: 'triangle', gain: 0.52, delay: 0.09 },
+              { freq: 780, dur: 0.055, type: 'triangle', gain: 0.52, delay: 0.18 },
+              { freq: 920, dur: 0.065, type: 'triangle', gain: 0.54, delay: 0.27 },
             ]
 
       for (const n of notes) {
@@ -894,11 +976,183 @@ class FacilitySoundEngine {
     }
   }
 
+  /**
+   * Synthesizes a single expressive Animal Crossing / Undertale-style voice blip
+   * with ±6% natural random pitch inflection and character-specific timbre:
+   * - Angela: smooth, calm, slightly synthetic sine + subtle triangle harmonic
+   * - Laverne: bouncy, mischievous gremlin triangle + soft filtered sawtooth chirp
+   */
+  private synthesizeVoiceBlip(
+    character: CharacterVoiceId,
+    basePitchHz: number,
+    effectiveGain: number,
+    char?: string,
+  ) {
+    const gainValue = clampBoost(effectiveGain)
+    if (gainValue <= 0) return
+    const ctx = this.ensureRawContext()
+    if (!ctx) return
+
+    try {
+      const now = ctx.currentTime
+      const clampedPitch = clampRange(basePitchHz, 150, 900)
+      // Subtle ±6% random pitch inflection per syllable + tiny letter-based Animalese nuance
+      const randomInflection = 1 + (Math.random() * 2 - 1) * 0.06
+      const letterHint = char ? ((char.charCodeAt(0) % 7) - 3) * 0.008 : 0
+      const freq = clampedPitch * (randomInflection + letterHint)
+
+      const out = this.getSfxOutputNode(ctx)
+      const bus = ctx.createGain()
+      bus.gain.value = gainValue
+      bus.connect(out)
+
+      const filter = ctx.createBiquadFilter()
+      filter.type = 'lowpass'
+      filter.connect(bus)
+
+      if (character === 'angela') {
+        // Calm, refined, gently synthetic voice (sine core + quiet upper triangle harmonic)
+        filter.frequency.setValueAtTime(Math.min(4200, freq * 4.5), now)
+        filter.Q.setValueAtTime(0.8, now)
+
+        const dur = 0.052
+        const oscMain = ctx.createOscillator()
+        const oscHarm = ctx.createOscillator()
+        const envMain = ctx.createGain()
+        const envHarm = ctx.createGain()
+
+        oscMain.type = 'sine'
+        oscMain.frequency.setValueAtTime(freq, now)
+        oscMain.frequency.exponentialRampToValueAtTime(freq * 0.975, now + dur)
+
+        oscHarm.type = 'triangle'
+        oscHarm.frequency.setValueAtTime(freq * 1.5, now)
+        oscHarm.frequency.exponentialRampToValueAtTime(freq * 1.47, now + dur)
+
+        envMain.gain.setValueAtTime(0.0001, now)
+        envMain.gain.exponentialRampToValueAtTime(0.46, now + 0.006)
+        envMain.gain.exponentialRampToValueAtTime(0.0001, now + dur)
+
+        envHarm.gain.setValueAtTime(0.0001, now)
+        envHarm.gain.exponentialRampToValueAtTime(0.11, now + 0.005)
+        envHarm.gain.exponentialRampToValueAtTime(0.0001, now + dur * 0.85)
+
+        oscMain.connect(envMain)
+        envMain.connect(filter)
+        oscHarm.connect(envHarm)
+        envHarm.connect(filter)
+
+        oscMain.start(now)
+        oscHarm.start(now)
+        oscMain.stop(now + dur + 0.012)
+        oscHarm.stop(now + dur + 0.012)
+      } else {
+        // Laverne: bouncy, mischievous gremlin triangle + soft lowpassed sawtooth with cheeky chirp
+        filter.frequency.setValueAtTime(Math.min(4600, freq * 3.8), now)
+        filter.Q.setValueAtTime(1.5, now)
+
+        const dur = 0.048
+        const oscTri = ctx.createOscillator()
+        const oscSaw = ctx.createOscillator()
+        const envTri = ctx.createGain()
+        const envSaw = ctx.createGain()
+
+        oscTri.type = 'triangle'
+        oscTri.frequency.setValueAtTime(freq * 0.96, now)
+        oscTri.frequency.exponentialRampToValueAtTime(freq * 1.07, now + dur * 0.72)
+        oscTri.frequency.exponentialRampToValueAtTime(freq * 1.01, now + dur)
+
+        oscSaw.type = 'sawtooth'
+        oscSaw.frequency.setValueAtTime(freq * 0.96, now)
+        oscSaw.frequency.exponentialRampToValueAtTime(freq * 1.06, now + dur * 0.72)
+
+        envTri.gain.setValueAtTime(0.0001, now)
+        envTri.gain.exponentialRampToValueAtTime(0.42, now + 0.003)
+        envTri.gain.exponentialRampToValueAtTime(0.0001, now + dur)
+
+        envSaw.gain.setValueAtTime(0.0001, now)
+        envSaw.gain.exponentialRampToValueAtTime(0.14, now + 0.003)
+        envSaw.gain.exponentialRampToValueAtTime(0.0001, now + dur * 0.85)
+
+        oscTri.connect(envTri)
+        envTri.connect(filter)
+        oscSaw.connect(envSaw)
+        envSaw.connect(filter)
+
+        oscTri.start(now)
+        oscSaw.start(now)
+        oscTri.stop(now + dur + 0.012)
+        oscSaw.stop(now + dur + 0.012)
+      }
+    } catch {
+      // ignore autoplay / Web Audio errors
+    }
+  }
+
+  /**
+   * Plays a ~1-second Animal Crossing-style sample sentence preview for Angela or Laverne
+   * using the live draft pitch & volume in `/admin` -> `8. AUDIO MIXER`.
+   */
+  previewCharacterVoice(
+    character: CharacterVoiceId,
+    draftMix: AudioMixConfig,
+    onEnded?: () => void,
+  ): { label: string; looping: boolean } {
+    this.stopPreview()
+    const token = this.previewSessionToken
+    const sample =
+      character === 'angela'
+        ? 'Welcome back, Manager.'
+        : 'Heheh! Ready for chaos?'
+    const pitch =
+      character === 'angela' ? draftMix.angela_voice_pitch : draftMix.laverne_voice_pitch
+    const vol = character === 'angela' ? draftMix.angela_voice_vol : draftMix.laverne_voice_vol
+    const effectiveGain = clampBoost(draftMix.master * vol)
+
+    let elapsedMs = 0
+    for (let i = 0; i < sample.length; i++) {
+      const ch = sample[i]
+      if (!isSpeakableChar(ch)) {
+        elapsedMs += ch === ',' || ch === '!' ? 95 : 50
+        continue
+      }
+      const scheduledAt = elapsedMs
+      const id = window.setTimeout(() => {
+        if (this.previewSessionToken !== token) return
+        this.synthesizeVoiceBlip(character, pitch, effectiveGain, ch)
+      }, scheduledAt)
+      this.previewVoiceTimers.push(id)
+      elapsedMs += character === 'angela' ? 62 : 54
+    }
+
+    const doneId = window.setTimeout(() => {
+      if (this.previewSessionToken !== token) return
+      this.previewVoiceTimers = []
+      onEnded?.()
+    }, elapsedMs + 120)
+    this.previewVoiceTimers.push(doneId)
+
+    return {
+      label:
+        character === 'angela'
+          ? `Angela Voice (${pitch} Hz)`
+          : `Laverne Voice (${pitch} Hz)`,
+      looping: false,
+    }
+  }
+
   previewAudioChannel(
     channel: AudioMixKey,
     draftMix: AudioMixConfig,
     onEnded?: () => void,
   ): { label: string; looping: boolean } {
+    if (channel === 'angela_voice_pitch' || channel === 'angela_voice_vol') {
+      return this.previewCharacterVoice('angela', draftMix, onEnded)
+    }
+    if (channel === 'laverne_voice_pitch' || channel === 'laverne_voice_vol') {
+      return this.previewCharacterVoice('laverne', draftMix, onEnded)
+    }
+
     this.stopPreview()
     const token = this.previewSessionToken
 
@@ -906,7 +1160,7 @@ class FacilitySoundEngine {
       const effectiveGain = clampBoost(draftMix.master * draftMix.ui_clicks)
       this.playPreviewUiBurst(effectiveGain, channel)
       return {
-        label: channel === 'master' ? 'Master Chime' : 'Click + PE-Box Ticks',
+        label: channel === 'master' ? 'Master Chime' : 'PE-Box Ticks & Alerts',
         looping: false,
       }
     }
@@ -956,6 +1210,14 @@ class FacilitySoundEngine {
     let looping = false
 
     switch (channel) {
+      case 'sfx_hover':
+        path = '/assets/audio/sfx/hover.mp3'
+        label = 'hover.mp3'
+        break
+      case 'sfx_click':
+        path = '/assets/audio/sfx/click.mp3'
+        label = 'click.mp3'
+        break
       case 'sfx_glass': {
         const glassFiles = [
           '/assets/audio/sfx/BrokenGlassEffect1.mp3',
@@ -1005,6 +1267,68 @@ class FacilitySoundEngine {
     })
 
     return { label, looping }
+  }
+
+  // =========================================================================
+  // UI Hover (`hover.mp3`), UI Click (`click.mp3`) & Character Typewriter Voices
+  // =========================================================================
+  preloadUiSfx() {
+    if (this.isMuted) return
+    void this.loadSfxBuffer('/assets/audio/sfx/hover.mp3')
+    void this.loadSfxBuffer('/assets/audio/sfx/click.mp3')
+  }
+
+  wasRecentExplicitSfx(windowMs = 65): boolean {
+    if (typeof performance === 'undefined') return false
+    return performance.now() - this.lastExplicitSfxAt < windowMs
+  }
+
+  playHover() {
+    if (this.isMuted || this.masterVolume <= 0) return
+    const gain = this.getChannelGain('sfx_hover')
+    if (gain <= 0) return
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
+    if (now - this.lastHoverAt < HOVER_DEBOUNCE_MS) return
+    this.lastHoverAt = now
+
+    this.playWebAudioSfx({
+      path: '/assets/audio/sfx/hover.mp3',
+      channel: 'sfx_hover',
+      initialGain: gain,
+      loop: false,
+      isPreview: false,
+    })
+  }
+
+  playClick() {
+    if (this.isMuted || this.masterVolume <= 0) return
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
+    if (now - this.lastClickAt < CLICK_DEDUPE_MS) return
+    this.lastClickAt = now
+    this.lastExplicitSfxAt = now
+
+    const gain = this.getChannelGain('sfx_click')
+    if (gain <= 0) return
+
+    this.playWebAudioSfx({
+      path: '/assets/audio/sfx/click.mp3',
+      channel: 'sfx_click',
+      initialGain: gain,
+      loop: false,
+      isPreview: false,
+    })
+  }
+
+  playCharacterVoiceBlip(character: CharacterVoiceId, char?: string) {
+    if (this.isMuted || this.masterVolume <= 0) return
+    if (char !== undefined && !isSpeakableChar(char)) return
+    const pitch =
+      character === 'angela' ? this.mix.angela_voice_pitch : this.mix.laverne_voice_pitch
+    const volKey: MixChannelKey =
+      character === 'angela' ? 'angela_voice_vol' : 'laverne_voice_vol'
+    const effectiveGain = this.getChannelGain(volKey)
+    if (effectiveGain <= 0) return
+    this.synthesizeVoiceBlip(character, pitch, effectiveGain, char)
   }
 
   // =========================================================================
@@ -1064,11 +1388,8 @@ class FacilitySoundEngine {
     }
   }
 
-  playClick() {
-    this.playTone(740, 0.045, 'square', 0.55)
-  }
-
   playToggle(active: boolean) {
+    this.lastExplicitSfxAt = typeof performance !== 'undefined' ? performance.now() : Date.now()
     this.playTone(active ? 540 : 420, 0.048, 'triangle', 0.52)
     this.playTone(active ? 840 : 310, 0.058, 'triangle', 0.46, 0.045)
   }
@@ -1079,6 +1400,7 @@ class FacilitySoundEngine {
   }
 
   playStartDay() {
+    this.lastExplicitSfxAt = typeof performance !== 'undefined' ? performance.now() : Date.now()
     this.playTone(330, 0.08, 'sawtooth', 0.45, 0)
     this.playTone(440, 0.08, 'sawtooth', 0.45, 0.075)
     this.playTone(660, 0.2, 'triangle', 0.55, 0.15)
@@ -1114,13 +1436,13 @@ class FacilitySoundEngine {
   }
 
   playCopySuccess() {
+    this.lastExplicitSfxAt = typeof performance !== 'undefined' ? performance.now() : Date.now()
     this.playTone(740, 0.05, 'triangle', 0.48, 0)
     this.playTone(1046.5, 0.09, 'triangle', 0.54, 0.05)
   }
 
   playTextBlip() {
-    const jitter = (Math.random() - 0.5) * 44
-    this.playTone(620 + jitter, 0.024, 'triangle', 0.3)
+    this.playCharacterVoiceBlip('angela')
   }
 
   playSlash() {

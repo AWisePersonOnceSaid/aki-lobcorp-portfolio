@@ -33,6 +33,7 @@ export interface LaverneCommand {
 }
 
 export type SfxKind =
+  | 'hover'
   | 'click'
   | 'toggleOn'
   | 'toggleOff'
@@ -46,6 +47,8 @@ export type SfxKind =
   | 'ordealAlert'
   | 'copySuccess'
   | 'textBlip'
+  | 'angelaVoice'
+  | 'laverneVoice'
   | 'slash'
   | 'bounce'
   | 'crossbowShot'
@@ -128,7 +131,7 @@ export interface FacilityContextValue extends DeviceState {
   dismissOrdealBanner: () => void
   openAngelaBriefing: () => void
   closeDialogue: () => void
-  playSfx: (kind: SfxKind, step?: number) => void
+  playSfx: (kind: SfxKind, param?: number | string) => void
   refreshPortfolioData: () => Promise<void>
   refreshLaverneAnimations: () => Promise<void>
 }

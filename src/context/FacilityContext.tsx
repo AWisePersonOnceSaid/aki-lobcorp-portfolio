@@ -270,6 +270,77 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
     soundEngine.setMasterVolume(masterVolume)
   }, [masterVolume])
 
+  // Global UI Hover (`hover.mp3`) & Click (`click.mp3`) SFX across public interactive controls
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const INTERACTIVE_SELECTOR =
+      'button, a[href], [role="tab"], [role="button"], .containment-unit-card'
+    let lastHovered: Element | null = null
+    let preloaded = false
+
+    const ensurePreloaded = () => {
+      if (preloaded || soundMutedRef.current) return
+      preloaded = true
+      soundEngine.preloadUiSfx()
+    }
+
+    const isEligibleControl = (el: Element | null): el is HTMLElement => {
+      if (!el || !(el instanceof HTMLElement)) return false
+      // Keep /admin audio console & editor clean from public hover/click auto-triggers
+      if (el.closest('#admin-control-terminal')) return false
+      if ((el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true') {
+        return false
+      }
+      return true
+    }
+
+    const onPointerOver = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' || soundMutedRef.current) return
+      const target = e.target instanceof Element ? e.target : null
+      const interactive = target?.closest(INTERACTIVE_SELECTOR) ?? null
+      if (!isEligibleControl(interactive)) {
+        lastHovered = null
+        return
+      }
+      if (interactive === lastHovered) return
+      lastHovered = interactive
+      ensurePreloaded()
+      soundEngine.playHover()
+    }
+
+    const onPointerOut = (e: PointerEvent) => {
+      if (!lastHovered) return
+      const related = e.relatedTarget instanceof Node ? e.relatedTarget : null
+      if (!related || !lastHovered.contains(related)) {
+        lastHovered = null
+      }
+    }
+
+    const onClick = (e: MouseEvent) => {
+      ensurePreloaded()
+      if (soundMutedRef.current) return
+      const target = e.target instanceof Element ? e.target : null
+      const interactive = target?.closest(INTERACTIVE_SELECTOR) ?? null
+      if (!isEligibleControl(interactive)) return
+      // Mute toggles & buttons that already triggered an explicit SFX shouldn't double-fire
+      if (interactive.id === 'hud-sound-toggle' || interactive.id === 'jukebox-mute-btn') return
+      if (soundEngine.wasRecentExplicitSfx(65)) return
+      soundEngine.playClick()
+    }
+
+    document.addEventListener('pointerover', onPointerOver, { passive: true })
+    document.addEventListener('pointerout', onPointerOut, { passive: true })
+    document.addEventListener('click', onClick, { passive: true })
+    window.addEventListener('keydown', ensurePreloaded, { once: true })
+
+    return () => {
+      document.removeEventListener('pointerover', onPointerOver)
+      document.removeEventListener('pointerout', onPointerOut)
+      document.removeEventListener('click', onClick)
+      window.removeEventListener('keydown', ensurePreloaded)
+    }
+  }, [])
+
   useEffect(() => {
     return () => {
       clearOrdealTimers()
@@ -277,9 +348,12 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
     }
   }, [clearOrdealTimers])
 
-  const playSfx = useCallback((kind: SfxKind, step = 0) => {
+  const playSfx = useCallback((kind: SfxKind, param: number | string = 0) => {
     if (soundMutedRef.current) return
     switch (kind) {
+      case 'hover':
+        soundEngine.playHover()
+        break
       case 'click':
         soundEngine.playClick()
         break
@@ -296,7 +370,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
         soundEngine.playStartDay()
         break
       case 'peBoxTick':
-        soundEngine.playPeBoxTick(step)
+        soundEngine.playPeBoxTick(typeof param === 'number' ? param : 0)
         break
       case 'neBoxTick':
         soundEngine.playNeBoxTick()
@@ -318,6 +392,12 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
         break
       case 'textBlip':
         soundEngine.playTextBlip()
+        break
+      case 'angelaVoice':
+        soundEngine.playCharacterVoiceBlip('angela', typeof param === 'string' ? param : undefined)
+        break
+      case 'laverneVoice':
+        soundEngine.playCharacterVoiceBlip('laverne', typeof param === 'string' ? param : undefined)
         break
       case 'slash':
         soundEngine.playSlash()
