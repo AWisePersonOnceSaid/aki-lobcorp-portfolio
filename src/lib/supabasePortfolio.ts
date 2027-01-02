@@ -1,8 +1,10 @@
 import {
+  AUDIO_MIX_MAX,
   DEFAULT_AUDIO_MIX,
   DEFAULT_GALLERY_CATEGORIES,
   PORTFOLIO_DATA,
   type AudioMixConfig,
+  type AudioMixKey,
   type CommissionSlotItem,
   type CommissionSlotStatus,
   type CommissionStatus,
@@ -230,25 +232,26 @@ function asGalleryCategories(value: unknown, fallback: string[]): string[] {
   return out.length > 0 ? out : [...fallback]
 }
 
-function clampMixChannel(raw: unknown, fallback: number): number {
+function clampMixChannel(key: AudioMixKey, raw: unknown, fallback: number): number {
   const num = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : NaN
   if (!Number.isFinite(num)) return fallback
-  return Math.max(0, Math.min(1, Math.round(num * 100) / 100))
+  const max = AUDIO_MIX_MAX[key]
+  return Math.max(0, Math.min(max, Math.round(num * 100) / 100))
 }
 
 export function asAudioMix(value: unknown, fallback: AudioMixConfig = DEFAULT_AUDIO_MIX): AudioMixConfig {
   if (!value || typeof value !== 'object') return { ...fallback }
   const obj = value as Record<string, unknown>
   return {
-    master: clampMixChannel(obj.master, fallback.master),
-    bgm_neutral: clampMixChannel(obj.bgm_neutral, fallback.bgm_neutral),
-    bgm_warning: clampMixChannel(obj.bgm_warning, fallback.bgm_warning),
-    ui_clicks: clampMixChannel(obj.ui_clicks, fallback.ui_clicks),
-    sfx_glass: clampMixChannel(obj.sfx_glass, fallback.sfx_glass),
-    sfx_warning_click: clampMixChannel(obj.sfx_warning_click, fallback.sfx_warning_click),
-    sfx_all_die: clampMixChannel(obj.sfx_all_die, fallback.sfx_all_die),
-    sfx_dont_touch_me: clampMixChannel(obj.sfx_dont_touch_me, fallback.sfx_dont_touch_me),
-    sfx_tv_static: clampMixChannel(obj.sfx_tv_static, fallback.sfx_tv_static),
+    master: clampMixChannel('master', obj.master, fallback.master),
+    bgm_neutral: clampMixChannel('bgm_neutral', obj.bgm_neutral, fallback.bgm_neutral),
+    bgm_warning: clampMixChannel('bgm_warning', obj.bgm_warning, fallback.bgm_warning),
+    ui_clicks: clampMixChannel('ui_clicks', obj.ui_clicks, fallback.ui_clicks),
+    sfx_glass: clampMixChannel('sfx_glass', obj.sfx_glass, fallback.sfx_glass),
+    sfx_warning_click: clampMixChannel('sfx_warning_click', obj.sfx_warning_click, fallback.sfx_warning_click),
+    sfx_all_die: clampMixChannel('sfx_all_die', obj.sfx_all_die, fallback.sfx_all_die),
+    sfx_dont_touch_me: clampMixChannel('sfx_dont_touch_me', obj.sfx_dont_touch_me, fallback.sfx_dont_touch_me),
+    sfx_tv_static: clampMixChannel('sfx_tv_static', obj.sfx_tv_static, fallback.sfx_tv_static),
   }
 }
 

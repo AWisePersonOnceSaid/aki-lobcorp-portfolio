@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Music, Play, RotateCcw, Sliders, Square, Volume2, Zap } from 'lucide-react'
 import {
+  AUDIO_MIX_MAX,
   DEFAULT_AUDIO_MIX,
   type AudioMixConfig,
   type AudioMixKey,
@@ -48,12 +49,12 @@ const CHANNEL_SPECS: ChannelSpec[] = [
     group: 'ui',
     looping: false,
     accent: '#F4F39E',
-    fileHint: 'Web Audio Synth',
+    fileHint: 'Web Audio GainNode (0–300%)',
   },
   {
     key: 'sfx_glass',
     label: 'SFX: Broken Glass (1/2/3)',
-    subtitle: 'Don\'t Touch Me glass crack stages 1, 2 & 3 (Test cycles 1 → 2 → 3)',
+    subtitle: "Don't Touch Me glass crack stages 1, 2 & 3 (Test cycles 1 → 2 → 3)",
     group: 'sfx',
     looping: false,
     accent: '#60A5FA',
@@ -62,7 +63,7 @@ const CHANNEL_SPECS: ChannelSpec[] = [
   {
     key: 'sfx_warning_click',
     label: 'SFX: Warning Click (1/2)',
-    subtitle: 'Don\'t Touch Me Event 1 Mood-Down warning alert (Test alternates 1 / 2)',
+    subtitle: "Don't Touch Me Event 1 Mood-Down warning alert (Test alternates 1 / 2)",
     group: 'sfx',
     looping: false,
     accent: '#F4A236',
@@ -103,9 +104,19 @@ const GROUPS: {
   badge: string
   icon: typeof Music
 }[] = [
-  { id: 'bgm', title: 'BACKGROUND MUSIC (LOOPING)', badge: 'HTML5 BGM', icon: Music },
-  { id: 'ui', title: 'INTERFACE & TERMINAL SYNTH', badge: 'WEB AUDIO API', icon: Zap },
-  { id: 'sfx', title: "DON'T TOUCH ME & FACILITY SFX", badge: 'MP3 SFX BUS', icon: Volume2 },
+  { id: 'bgm', title: 'BACKGROUND MUSIC (LOOPING)', badge: 'HTML5 BGM // 0–100%', icon: Music },
+  {
+    id: 'ui',
+    title: 'INTERFACE & TERMINAL SYNTH',
+    badge: 'WEB AUDIO GAINNODE // 0–300%',
+    icon: Zap,
+  },
+  {
+    id: 'sfx',
+    title: "DON'T TOUCH ME & FACILITY SFX",
+    badge: 'WEB AUDIO GAINNODE // 0–300% BOOST',
+    icon: Volume2,
+  },
 ]
 
 export function AdminAudioMixerTab({ audioMix, onChange }: AdminAudioMixerTabProps) {
@@ -123,7 +134,8 @@ export function AdminAudioMixerTab({ audioMix, onChange }: AdminAudioMixerTabPro
   }, [])
 
   const updateChannel = (key: AudioMixKey, percent: number) => {
-    const clamped = Math.max(0, Math.min(100, Math.round(percent))) / 100
+    const maxPct = Math.round(AUDIO_MIX_MAX[key] * 100)
+    const clamped = Math.max(0, Math.min(maxPct, Math.round(percent))) / 100
     const next: AudioMixConfig = { ...audioMix, [key]: clamped }
     onChange(next)
     soundEngine.updatePreviewMix(next)
@@ -168,8 +180,10 @@ export function AdminAudioMixerTab({ audioMix, onChange }: AdminAudioMixerTabPro
               FACILITY AUDIO MIXER
             </h2>
             <p className="mt-1 max-w-2xl font-mono text-xs leading-relaxed text-[#A9A86D]">
-              Balance every music track, Web Audio click, and Don&apos;t Touch Me SFX live. Preview
-              changes instantly using <span className="text-[#F4F39E]">▶ TEST</span>, then click{' '}
+              All SFX &amp; UI channels run through Web Audio API{' '}
+              <code className="text-[#F4F39E]">GainNode</code> (up to{' '}
+              <span className="text-[#F4A236] font-bold">300% boost</span> with peak limiting) for
+              both <span className="text-[#F4F39E]">▶ TEST</span> and the live site. Click{' '}
               <span className="text-[#1EF232]">SAVE CHANGES</span> at the top to publish your mix to
               all visitors.
             </p>
@@ -289,7 +303,9 @@ export function AdminAudioMixerTab({ audioMix, onChange }: AdminAudioMixerTabPro
             <div className="space-y-3">
               {channels.map((ch) => {
                 const value = audioMix[ch.key]
+                const maxPct = Math.round(AUDIO_MIX_MAX[ch.key] * 100)
                 const pct = Math.round(value * 100)
+                const isBoosted = pct > 100
                 const effectivePct = Math.round(audioMix.master * value * 100)
                 const isPlayingLoop = activePreview?.key === ch.key && activePreview.looping
                 const isPlaying = activePreview?.key === ch.key
@@ -316,18 +332,29 @@ export function AdminAudioMixerTab({ audioMix, onChange }: AdminAudioMixerTabPro
                           <span className="border border-[#333328] bg-[#0B0B08] px-1.5 py-0.5 font-mono text-[10px] text-[#8A895E]">
                             {ch.fileHint}
                           </span>
+                          {isBoosted && (
+                            <span className="border border-[#F4A236]/70 bg-[#F4A236]/15 px-1.5 py-0.5 font-mono text-[9px] font-bold tracking-[0.1em] text-[#F4A236] uppercase">
+                              GAIN BOOST
+                            </span>
+                          )}
                         </div>
                         <p className="mt-1 font-mono text-[11px] text-[#9E9D6F]">{ch.subtitle}</p>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
                         <span
-                          title="Effective output = Master × Channel"
+                          title="Effective GainNode output = Master × Channel"
                           className="border border-[#2C2C22] bg-[#0A0A08] px-2 py-1 font-mono text-[10px] text-[#8E8D62]"
                         >
                           OUT: <strong className="text-[#C8C794]">{effectivePct}%</strong>
                         </span>
-                        <span className="min-w-[50px] border border-[#3E3E30] bg-[#0A0A08] px-2 py-1 text-center font-mono text-xs font-bold text-[#F4F39E]">
+                        <span
+                          className={`min-w-[56px] border bg-[#0A0A08] px-2 py-1 text-center font-mono text-xs font-bold ${
+                            isBoosted
+                              ? 'border-[#F4A236] text-[#F4A236]'
+                              : 'border-[#3E3E30] text-[#F4F39E]'
+                          }`}
+                        >
                           {pct}%
                         </span>
 
@@ -361,13 +388,17 @@ export function AdminAudioMixerTab({ audioMix, onChange }: AdminAudioMixerTabPro
                         id={`audio-slider-${ch.key}`}
                         type="range"
                         min={0}
-                        max={100}
+                        max={maxPct}
                         value={pct}
                         onChange={(e) => updateChannel(ch.key, Number(e.target.value))}
-                        aria-label={`${ch.label} volume`}
-                        className="h-1.5 flex-1 cursor-pointer accent-[#F4F39E]"
+                        aria-label={`${ch.label} volume (0% to ${maxPct}%)`}
+                        className={`h-1.5 flex-1 cursor-pointer ${
+                          isBoosted ? 'accent-[#F4A236]' : 'accent-[#F4F39E]'
+                        }`}
                       />
-                      <span className="font-mono text-[10px] text-[#6E6D4E]">100%</span>
+                      <span className="min-w-[34px] text-right font-mono text-[10px] text-[#6E6D4E]">
+                        {maxPct}%
+                      </span>
                     </div>
                   </div>
                 )

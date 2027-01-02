@@ -43,6 +43,19 @@ export const DEFAULT_AUDIO_MIX: AudioMixConfig = {
   sfx_tv_static: 0.35,
 }
 
+/** Max allowed gain per channel (SFX & UI channels support up to 300% boost via Web Audio GainNode) */
+export const AUDIO_MIX_MAX: Record<AudioMixKey, number> = {
+  master: 1,
+  bgm_neutral: 1,
+  bgm_warning: 1,
+  ui_clicks: 3,
+  sfx_glass: 3,
+  sfx_warning_click: 3,
+  sfx_all_die: 3,
+  sfx_dont_touch_me: 3,
+  sfx_tv_static: 3,
+}
+
 export type DepartmentId =
   | 'control'
   | 'information'
