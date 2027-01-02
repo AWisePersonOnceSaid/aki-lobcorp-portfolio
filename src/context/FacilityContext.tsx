@@ -25,6 +25,7 @@ import {
   type ActiveDialogue,
   type ActiveOrdeal,
   type ActiveWorkEvent,
+  type DontTouchMePhase,
   type FacilityContextValue,
   type FacilityPhase,
   type LaverneCommand,
@@ -77,6 +78,15 @@ function markWelcomeSeenThisSession(): void {
   }
 }
 
+function clearWelcomeSeenThisSession(): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.sessionStorage.removeItem(STORAGE_KEYS.welcomeSeen)
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function FacilityProvider({ children }: { children: ReactNode }) {
   const deviceState = useDeviceState()
 
@@ -110,11 +120,15 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
   const [activeOrdeal, setActiveOrdeal] = useState<ActiveOrdeal | null>(null)
   const [activeDialogue, setActiveDialogue] = useState<ActiveDialogue | null>(null)
   const [laverneCommand, setLaverneCommand] = useState<LaverneCommand | null>(null)
+  const [dontTouchPhase, setDontTouchPhase] = useState<DontTouchMePhase>(0)
+  const [dontTouchShakeKey, setDontTouchShakeKey] = useState<number>(0)
   const hasAutoOrdealFired = false
 
   const bannerTimerRef = useRef<number | null>(null)
   const suppressTimerRef = useRef<number | null>(null)
   const clearSuppressedTimerRef = useRef<number | null>(null)
+  const dontTouchTimersRef = useRef<number[]>([])
+  const dontTouchPhaseRef = useRef<DontTouchMePhase>(0)
   const activeOrdealRef = useRef<ActiveOrdeal | null>(null)
   const lastOrdealTypeRef = useRef<DawnOrdealType | null>(null)
   const soundMutedRef = useRef<boolean>(soundMuted)
@@ -319,6 +333,105 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
     })
   }, [])
 
+  const clearDontTouchTimers = useCallback(() => {
+    for (const id of dontTouchTimersRef.current) {
+      window.clearTimeout(id)
+    }
+    dontTouchTimersRef.current = []
+  }, [])
+
+  const resetDontTouchMe = useCallback(() => {
+    clearDontTouchTimers()
+    dontTouchPhaseRef.current = 0
+    setDontTouchPhase(0)
+    soundEngine.stopDontTouchSfx()
+  }, [clearDontTouchTimers])
+
+  const triggerDontTouchMe = useCallback(() => {
+    // Completely disabled in Plain Portfolio Mode (Low Stimulation)
+    if (plainModeRef.current) return
+
+    const cur = dontTouchPhaseRef.current
+    // Ignore extra clicks once the Click 3 crash sequence is underway
+    if (cur === 3 || cur === 'blackout' || cur === 'crash' || cur === 'rebooting') {
+      return
+    }
+
+    if (cur === 0) {
+      dontTouchPhaseRef.current = 1
+      setDontTouchPhase(1)
+      setDontTouchShakeKey((k) => k + 1)
+      soundEngine.playDontTouchSfx('glass1')
+      return
+    }
+
+    if (cur === 1) {
+      dontTouchPhaseRef.current = 2
+      setDontTouchPhase(2)
+      setDontTouchShakeKey((k) => k + 1)
+      soundEngine.playDontTouchSfx('glass2')
+      return
+    }
+
+    // CLICK 3: Full Containment Breach / Facility Crash Sequence
+    clearDontTouchTimers()
+    clearOrdealTimers()
+    soundEngine.cutAllMusicImmediately()
+    setBgmTrack('neutral')
+
+    // Step 1: Violent shake + Stage 3 full shattered screen (~0.8s)
+    dontTouchPhaseRef.current = 3
+    setDontTouchPhase(3)
+    setDontTouchShakeKey((k) => k + 1)
+    soundEngine.playDontTouchSfx('glass3')
+
+    // Step 2 (+800ms): Pitch-black blackout (~1.0s) + Don'tTouchMe.mp3
+    const tBlackout = window.setTimeout(() => {
+      dontTouchPhaseRef.current = 'blackout'
+      setDontTouchPhase('blackout')
+      soundEngine.playDontTouchSfx('dontTouchMe')
+    }, 800)
+
+    // Step 3 (+1800ms): Distorted Upside-Down Lobotomy Corp Crash Screen (~3.0s) + TVstatic.mp3
+    const tCrash = window.setTimeout(() => {
+      dontTouchPhaseRef.current = 'crash'
+      setDontTouchPhase('crash')
+      soundEngine.playDontTouchSfx('tvStatic')
+    }, 1800)
+
+    // Step 4 (+4800ms): Brief cut to black, stop TV static, clear session intro flags, restart to Title Screen!
+    const tRebootBlack = window.setTimeout(() => {
+      soundEngine.stopDontTouchSfx()
+      dontTouchPhaseRef.current = 'rebooting'
+      setDontTouchPhase('rebooting')
+      clearWelcomeSeenThisSession()
+      activeOrdealRef.current = null
+      setActiveOrdeal(null)
+      setActiveWorkEvent(null)
+      setActiveDialogue(null)
+      setUnlockedTiers({})
+      setPhase('loading')
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'auto' })
+      }
+    }, 4800)
+
+    // Step 5 (+5200ms): Lift blackout to reveal fresh Lobotomy Corp Title Screen
+    const tDone = window.setTimeout(() => {
+      dontTouchPhaseRef.current = 0
+      setDontTouchPhase(0)
+      dontTouchTimersRef.current = []
+    }, 5200)
+
+    dontTouchTimersRef.current = [tBlackout, tCrash, tRebootBlack, tDone]
+  }, [clearDontTouchTimers, clearOrdealTimers])
+
+  useEffect(() => {
+    return () => {
+      clearDontTouchTimers()
+    }
+  }, [clearDontTouchTimers])
+
   const setPlainMode = useCallback(
     (enabled: boolean) => {
       plainModeRef.current = enabled
@@ -328,6 +441,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       }
       if (enabled) {
         clearOrdealTimers()
+        resetDontTouchMe()
         if (activeOrdealRef.current) {
           activeOrdealRef.current = null
           setActiveOrdeal(null)
@@ -336,7 +450,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
         }
       }
     },
-    [clearOrdealTimers],
+    [clearOrdealTimers, resetDontTouchMe],
   )
 
   const togglePlainMode = useCallback(() => {
@@ -371,6 +485,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
     plainModeRef.current = true
     setPlainModeState(true)
     clearOrdealTimers()
+    resetDontTouchMe()
     activeOrdealRef.current = null
     setActiveOrdeal(null)
     setActiveDialogue(null)
@@ -380,13 +495,14 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
     soundEngine.stopAllMusic()
     setBgmTrack('neutral')
     setPhase('hub')
-  }, [clearOrdealTimers])
+  }, [clearOrdealTimers, resetDontTouchMe])
 
   const rebootFacility = useCallback(() => {
     if (!soundMutedRef.current) {
       soundEngine.playClick()
     }
     clearOrdealTimers()
+    resetDontTouchMe()
     soundEngine.stopAllMusic()
     setBgmTrack('neutral')
     activeOrdealRef.current = null
@@ -394,7 +510,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
     setActiveWorkEvent(null)
     setActiveDialogue(null)
     setPhase('loading')
-  }, [clearOrdealTimers])
+  }, [clearOrdealTimers, resetDontTouchMe])
 
   const unlockTier = useCallback((tierId: string) => {
     setUnlockedTiers((prev) => {
@@ -554,6 +670,8 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       activeOrdeal,
       activeDialogue,
       laverneCommand,
+      dontTouchPhase,
+      dontTouchShakeKey,
       hasAutoOrdealFired,
       toggleSoundMuted,
       selectBgmTrack,
@@ -574,6 +692,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       openAngelaBriefing,
       closeDialogue,
       dispatchLaverneAction,
+      triggerDontTouchMe,
       playSfx,
       refreshPortfolioData,
       refreshLaverneAnimations,
@@ -594,6 +713,8 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       activeOrdeal,
       activeDialogue,
       laverneCommand,
+      dontTouchPhase,
+      dontTouchShakeKey,
       hasAutoOrdealFired,
       toggleSoundMuted,
       selectBgmTrack,
@@ -614,6 +735,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       openAngelaBriefing,
       closeDialogue,
       dispatchLaverneAction,
+      triggerDontTouchMe,
       playSfx,
       refreshPortfolioData,
       refreshLaverneAnimations,

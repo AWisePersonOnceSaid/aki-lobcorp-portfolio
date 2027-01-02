@@ -21,7 +21,15 @@ interface InformationTeamSectionProps {
  * Displays the 5 Commission Tiers as authentic in-game Containment Units (ZAYIN–ALEPH).
  */
 export function InformationTeamSection({ onSelectTier }: InformationTeamSectionProps) {
-  const { portfolioData, unlockedTiers, instantView, plainMode, playSfx } = useFacility()
+  const {
+    portfolioData,
+    unlockedTiers,
+    instantView,
+    plainMode,
+    playSfx,
+    dontTouchPhase,
+    triggerDontTouchMe,
+  } = useFacility()
   const { commissionTiers } = portfolioData
   const [brokenUrls, setBrokenUrls] = useState<Record<string, boolean>>({})
   const fastUnlock = instantView || plainMode
@@ -58,17 +66,63 @@ export function InformationTeamSection({ onSelectTier }: InformationTeamSectionP
       {/* Containment Units Grid (5 Tiers: ZAYIN, TETH, HE, WAW, ALEPH) */}
       <div className="mb-2">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
-          <div className="flex items-center gap-2 text-[#F4F39E]">
+          <div className="flex flex-wrap items-center gap-2 text-[#F4F39E]">
             <Sparkles className="h-4 w-4 text-[#8E8AC4]" />
             <span className="font-bold tracking-[0.14em] uppercase">
               COMMISSION CONTAINMENT UNITS
             </span>
+            <span className="text-[11px] text-[#A9A86D]">
+              {fastUnlock
+                ? '— Fast Unlock active; click any unit for full pricing & Abnormality Details.'
+                : '— Click any unit to run Work inside the Containment Chamber.'}
+            </span>
           </div>
-          <span className="text-[11px] text-[#A9A86D]">
-            {fastUnlock
-              ? 'Fast Unlock active — click any unit to open full pricing & Abnormality Details immediately.'
-              : 'Click any unit to run Work inside the Containment Chamber and unlock pricing.'}
-          </span>
+
+          {/* Iconic Lobotomy Corp "Don't Touch Me" (O-05-47) sly ZAYIN button — hidden in Plain Portfolio Mode */}
+          {!plainMode && (
+            <button
+              id="dont-touch-me-button"
+              type="button"
+              onClick={triggerDontTouchMe}
+              title={
+                dontTouchPhase === 1
+                  ? 'O-05-47 — Seriously, do not press it again.'
+                  : dontTouchPhase === 2
+                    ? 'O-05-47 — FINAL WARNING. DO NOT TOUCH.'
+                    : "O-05-47 // Don't Touch Me (ZAYIN)"
+              }
+              aria-label="Don't Touch Me (O-05-47)"
+              className={`group inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-2 border-2 bg-[#070706]/95 px-2 py-1 text-left transition-all hover:scale-[1.03] active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E61E2A] ${
+                dontTouchPhase === 2
+                  ? 'border-[#E61E2A] shadow-[0_0_16px_rgba(230,30,42,0.55)]'
+                  : dontTouchPhase === 1
+                    ? 'border-[#F7E82B] shadow-[0_0_12px_rgba(247,232,43,0.35)]'
+                    : 'border-[#1EF232] shadow-[0_0_12px_rgba(30,242,50,0.22)] hover:border-[#E61E2A] hover:shadow-[0_0_16px_rgba(230,30,42,0.45)]'
+              }`}
+            >
+              <div className="relative h-9 w-9 shrink-0 overflow-hidden border border-[#2C2C24] bg-black">
+                <img
+                  src={assetUrl(LOBCORP_ASSETS.dontTouchMe.button)}
+                  alt="클릭"
+                  draggable={false}
+                  className="h-full w-full object-contain transition-transform duration-150 group-hover:scale-110"
+                />
+              </div>
+              <div className="pr-1 leading-tight">
+                <div className="flex items-center gap-1.5 font-mono text-[9px] font-bold tracking-[0.12em] uppercase">
+                  <span className="text-[#1EF232]">ZAYIN</span>
+                  <span className="text-[#8E8D63]">O-05-47</span>
+                </div>
+                <div className="font-display text-xs font-bold tracking-[0.08em] text-[#FF5964] uppercase group-hover:text-[#F4F39E]">
+                  {dontTouchPhase === 2
+                    ? "STOP TOUCHING"
+                    : dontTouchPhase === 1
+                      ? "DON'T..."
+                      : "DON'T TOUCH ME"}
+                </div>
+              </div>
+            </button>
+          )}
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">

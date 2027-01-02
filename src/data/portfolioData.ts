@@ -781,4 +781,15 @@ export const LOBCORP_ASSETS = {
       '/assets/lobcorp/ui/isolate_room_3.jpg',
     ],
   },
+  dontTouchMe: {
+    button: '/assets/lobcorp/dont_touch_me/dont_touch_me_button.png',
+    box: '/assets/lobcorp/dont_touch_me/dont_touch_me_box.png',
+    glassCrack1: '/assets/lobcorp/dont_touch_me/glass_crack_1.png',
+    glassCrack2: '/assets/lobcorp/dont_touch_me/glass_crack_2.png',
+    glassCrack3: '/assets/lobcorp/dont_touch_me/glass_crack_3.png',
+    displacement: '/assets/lobcorp/dont_touch_me/broken_screen_disp.png',
+    crashLogoInverted: '/assets/lobcorp/dont_touch_me/crash_logo_inverted.png',
+    crashBloodSplatter: '/assets/lobcorp/dont_touch_me/crash_blood_splatter.png',
+    tvStaticNoise: '/assets/lobcorp/dont_touch_me/tv_static_noise.jpg',
+  },
 } as const

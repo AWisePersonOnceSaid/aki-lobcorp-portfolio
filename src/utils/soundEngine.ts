@@ -237,10 +237,80 @@ class FacilitySoundEngine {
     }
   }
 
+  private dtmAudios = new Map<string, HTMLAudioElement>()
+
+  private getOrCreateDtmAudio(key: string, path: string, loop = false): HTMLAudioElement | null {
+    if (typeof window === 'undefined' || typeof Audio === 'undefined') return null
+    let el = this.dtmAudios.get(key)
+    if (!el) {
+      el = new Audio(assetUrl(path))
+      el.preload = 'auto'
+      el.loop = loop
+      this.dtmAudios.set(key, el)
+    }
+    return el
+  }
+
+  playDontTouchSfx(kind: 'glass1' | 'glass2' | 'glass3' | 'dontTouchMe' | 'tvStatic') {
+    if (this.isMuted) return
+    const map: Record<typeof kind, { path: string; vol: number; loop: boolean }> = {
+      glass1: { path: '/assets/audio/sfx/BrokenGlassEffect1.mp3', vol: 0.78, loop: false },
+      glass2: { path: '/assets/audio/sfx/BrokenGlassEffect2.mp3', vol: 0.85, loop: false },
+      glass3: { path: '/assets/audio/sfx/BrokenGlassEffect3.mp3', vol: 0.92, loop: false },
+      dontTouchMe: { path: '/assets/audio/sfx/DontTouchMe.mp3', vol: 0.9, loop: false },
+      tvStatic: { path: '/assets/audio/sfx/TVstatic.mp3', vol: 0.65, loop: true },
+    }
+    const spec = map[kind]
+    const audio = this.getOrCreateDtmAudio(kind, spec.path, spec.loop)
+    if (!audio) return
+    try {
+      audio.muted = false
+      audio.volume = spec.vol
+      audio.currentTime = 0
+      const p = audio.play()
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {})
+      }
+    } catch {
+      // ignore playback restrictions
+    }
+  }
+
+  stopDontTouchSfx() {
+    for (const audio of this.dtmAudios.values()) {
+      try {
+        audio.pause()
+        audio.currentTime = 0
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  /** Instant zero-fade hard cut of all BGM (used on Don't Touch Me Click 3 breach) */
+  cutAllMusicImmediately() {
+    this.isDayActive = false
+    this.isOrdealActive = false
+    this.currentTrack = 'neutral'
+    if (this.neutralTrack) {
+      this.cancelFade(this.neutralTrack)
+      this.neutralTrack.pause()
+      this.neutralTrack.currentTime = 0
+      this.neutralTrack.volume = 0
+    }
+    if (this.ordealTrack) {
+      this.cancelFade(this.ordealTrack)
+      this.ordealTrack.pause()
+      this.ordealTrack.currentTime = 0
+      this.ordealTrack.volume = 0
+    }
+  }
+
   stopAllMusic() {
     this.isDayActive = false
     this.isOrdealActive = false
     this.currentTrack = 'neutral'
+    this.stopDontTouchSfx()
     if (this.neutralTrack) {
       const track = this.neutralTrack
       this.fadeTo(track, 0, 280, () => {
@@ -260,6 +330,9 @@ class FacilitySoundEngine {
   setMuted(muted: boolean) {
     this.isMuted = muted
     this.ensureTracks()
+    if (muted) {
+      this.stopDontTouchSfx()
+    }
     if (!this.neutralTrack || !this.ordealTrack) return
 
     if (muted) {

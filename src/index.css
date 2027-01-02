@@ -682,3 +682,76 @@ html[data-plain-mode="true"] .animate-circuit-pulse {
     clip-path: none !important;
   }
 }
+
+/* ============================================================
+   DON'T TOUCH ME (O-05-47) IMPACT SHAKES & CRT CRASH STATIC
+   ============================================================ */
+@keyframes dtm-shake-1 {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  12% { transform: translate3d(-7px, 4px, 0) rotate(-0.4deg); }
+  28% { transform: translate3d(7px, -4px, 0) rotate(0.4deg); }
+  46% { transform: translate3d(-5px, -2px, 0) rotate(-0.25deg); }
+  66% { transform: translate3d(4px, 2px, 0) rotate(0.2deg); }
+  84% { transform: translate3d(-2px, 1px, 0); }
+}
+
+@keyframes dtm-shake-2 {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  10% { transform: translate3d(-14px, 8px, 0) rotate(-0.9deg); }
+  22% { transform: translate3d(14px, -7px, 0) rotate(0.9deg); }
+  36% { transform: translate3d(-11px, -6px, 0) rotate(-0.7deg); }
+  52% { transform: translate3d(10px, 6px, 0) rotate(0.6deg); }
+  68% { transform: translate3d(-7px, 3px, 0) rotate(-0.35deg); }
+  84% { transform: translate3d(4px, -2px, 0); }
+}
+
+@keyframes dtm-shake-3 {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  8% { transform: translate3d(-22px, 12px, 0) rotate(-1.5deg) scale(1.015); }
+  16% { transform: translate3d(24px, -14px, 0) rotate(1.6deg) scale(1.02); }
+  26% { transform: translate3d(-20px, -10px, 0) rotate(-1.2deg) scale(1.01); }
+  38% { transform: translate3d(18px, 11px, 0) rotate(1.3deg) scale(1.018); }
+  50% { transform: translate3d(-16px, 8px, 0) rotate(-1.0deg); }
+  64% { transform: translate3d(14px, -8px, 0) rotate(0.9deg); }
+  78% { transform: translate3d(-9px, 5px, 0) rotate(-0.5deg); }
+  90% { transform: translate3d(6px, -3px, 0); }
+}
+
+@keyframes dtm-tv-jitter {
+  0%, 100% { transform: translate3d(0, 0, 0); filter: contrast(1.05); }
+  14% { transform: translate3d(-2px, 0.5px, 0) skewX(-0.6deg); }
+  16% { transform: translate3d(3px, -0.5px, 0) skewX(0.9deg); filter: contrast(1.18) brightness(1.06); }
+  18% { transform: translate3d(0, 0, 0); }
+  52% { transform: translate3d(1.5px, 0, 0); }
+  54% { transform: translate3d(-4px, 1px, 0) skewX(-1.2deg); filter: contrast(1.25); }
+  56% { transform: translate3d(1px, -1px, 0); }
+  82% { transform: translate3d(-1px, 0.5px, 0); }
+}
+
+@keyframes dtm-static-flicker {
+  0% { transform: translate3d(0, 0, 0) scale(1.04); opacity: 0.28; }
+  25% { transform: translate3d(-1.5%, 1%, 0) scale(1.06); opacity: 0.38; }
+  50% { transform: translate3d(1.5%, -1%, 0) scale(1.05); opacity: 0.24; }
+  75% { transform: translate3d(-1%, -1.5%, 0) scale(1.07); opacity: 0.4; }
+  100% { transform: translate3d(1%, 1%, 0) scale(1.04); opacity: 0.3; }
+}
+
+.animate-dtm-shake-1 {
+  animation: dtm-shake-1 0.34s cubic-bezier(0.36, 0.07, 0.19, 0.97) both !important;
+}
+
+.animate-dtm-shake-2 {
+  animation: dtm-shake-2 0.46s cubic-bezier(0.36, 0.07, 0.19, 0.97) both !important;
+}
+
+.animate-dtm-shake-3 {
+  animation: dtm-shake-3 0.78s cubic-bezier(0.36, 0.07, 0.19, 0.97) both !important;
+}
+
+.animate-dtm-tv-jitter {
+  animation: dtm-tv-jitter 0.42s steps(2, end) infinite !important;
+}
+
+.animate-dtm-static-flicker {
+  animation: dtm-static-flicker 0.11s steps(2, end) infinite !important;
+}

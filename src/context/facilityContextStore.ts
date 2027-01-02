@@ -12,6 +12,8 @@ import type { BgmTrackId, WorkOutcome } from '../utils/soundEngine'
 
 export type FacilityPhase = 'loading' | 'hub'
 
+export type DontTouchMePhase = 0 | 1 | 2 | 3 | 'blackout' | 'crash' | 'rebooting'
+
 export type LaverneRemoteAction = 'talk' | 'dance'
 
 export interface LaverneCommand {
@@ -84,6 +86,8 @@ export interface FacilityContextValue extends DeviceState {
   activeOrdeal: ActiveOrdeal | null
   activeDialogue: ActiveDialogue | null
   laverneCommand: LaverneCommand | null
+  dontTouchPhase: DontTouchMePhase
+  dontTouchShakeKey: number
   hasAutoOrdealFired: boolean
   toggleSoundMuted: () => void
   selectBgmTrack: (track: BgmTrackId) => void
@@ -93,6 +97,7 @@ export interface FacilityContextValue extends DeviceState {
   togglePlainMode: () => void
   toggleShowSprite: () => void
   dispatchLaverneAction: (action: LaverneRemoteAction) => void
+  triggerDontTouchMe: () => void
   startDay: () => void
   enterPlainPortfolio: () => void
   rebootFacility: () => void
