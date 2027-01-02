@@ -19,6 +19,7 @@ import {
   type LaverneClipName,
 } from '../../lib/laverneAnimator'
 import { assetUrl } from '../../utils/assetUrl'
+import { extractAnimaleseContext } from '../../utils/soundEngine'
 import { LaverneRigView } from './LaverneRigView'
 import {
   DEFAULT_SOFT_MESH_DRIVE,
@@ -339,7 +340,7 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
           /[A-Za-z0-9\u00C0-\u024F\u0E00-\u0E7F]/.test(ch) &&
           nextChars % 2 === 1
         ) {
-          playSfxRef.current('laverneVoice', ch)
+          playSfxRef.current('laverneVoice', extractAnimaleseContext(prev.fullText, nextChars - 1))
         }
         const finished = nextChars >= prev.fullText.length
         if (finished) {

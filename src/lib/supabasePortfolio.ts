@@ -5,7 +5,8 @@ import {
   DEFAULT_GALLERY_CATEGORIES,
   PORTFOLIO_DATA,
   type AudioMixConfig,
-  type AudioMixKey,
+  type AudioMixNumericKey,
+  type CharacterVoiceTone,
   type CommissionSlotItem,
   type CommissionSlotStatus,
   type CommissionStatus,
@@ -233,13 +234,24 @@ function asGalleryCategories(value: unknown, fallback: string[]): string[] {
   return out.length > 0 ? out : [...fallback]
 }
 
-function clampMixChannel(key: AudioMixKey, raw: unknown, fallback: number): number {
+function normalizeVoiceTone(raw: unknown, fallback: CharacterVoiceTone): CharacterVoiceTone {
+  if (
+    raw === 'formant' ||
+    raw === 'soft_synth' ||
+    raw === 'crisp_retro' ||
+    raw === 'raspy_gremlin'
+  ) {
+    return raw
+  }
+  return fallback
+}
+
+function clampMixChannel(key: AudioMixNumericKey, raw: unknown, fallback: number): number {
   const num = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : NaN
   if (!Number.isFinite(num)) return fallback
   const min = AUDIO_MIX_MIN[key]
   const max = AUDIO_MIX_MAX[key]
-  const isPitch = key === 'angela_voice_pitch' || key === 'laverne_voice_pitch'
-  const rounded = isPitch ? Math.round(num) : Math.round(num * 100) / 100
+  const rounded = Math.round(num * 100) / 100
   return Math.max(min, Math.min(max, rounded))
 }
 
@@ -258,10 +270,48 @@ export function asAudioMix(value: unknown, fallback: AudioMixConfig = DEFAULT_AU
     sfx_all_die: clampMixChannel('sfx_all_die', obj.sfx_all_die, fallback.sfx_all_die),
     sfx_dont_touch_me: clampMixChannel('sfx_dont_touch_me', obj.sfx_dont_touch_me, fallback.sfx_dont_touch_me),
     sfx_tv_static: clampMixChannel('sfx_tv_static', obj.sfx_tv_static, fallback.sfx_tv_static),
-    angela_voice_pitch: clampMixChannel('angela_voice_pitch', obj.angela_voice_pitch, fallback.angela_voice_pitch),
-    angela_voice_vol: clampMixChannel('angela_voice_vol', obj.angela_voice_vol, fallback.angela_voice_vol),
-    laverne_voice_pitch: clampMixChannel('laverne_voice_pitch', obj.laverne_voice_pitch, fallback.laverne_voice_pitch),
-    laverne_voice_vol: clampMixChannel('laverne_voice_vol', obj.laverne_voice_vol, fallback.laverne_voice_vol),
+    angela_voice_pitch_shift: clampMixChannel(
+      'angela_voice_pitch_shift',
+      obj.angela_voice_pitch_shift,
+      fallback.angela_voice_pitch_shift,
+    ),
+    angela_voice_intonation: clampMixChannel(
+      'angela_voice_intonation',
+      obj.angela_voice_intonation,
+      fallback.angela_voice_intonation,
+    ),
+    angela_voice_variation: clampMixChannel(
+      'angela_voice_variation',
+      obj.angela_voice_variation,
+      fallback.angela_voice_variation,
+    ),
+    angela_voice_vol: clampMixChannel(
+      'angela_voice_vol',
+      obj.angela_voice_vol,
+      fallback.angela_voice_vol,
+    ),
+    angela_voice_tone: normalizeVoiceTone(obj.angela_voice_tone, fallback.angela_voice_tone),
+    laverne_voice_pitch_shift: clampMixChannel(
+      'laverne_voice_pitch_shift',
+      obj.laverne_voice_pitch_shift,
+      fallback.laverne_voice_pitch_shift,
+    ),
+    laverne_voice_intonation: clampMixChannel(
+      'laverne_voice_intonation',
+      obj.laverne_voice_intonation,
+      fallback.laverne_voice_intonation,
+    ),
+    laverne_voice_variation: clampMixChannel(
+      'laverne_voice_variation',
+      obj.laverne_voice_variation,
+      fallback.laverne_voice_variation,
+    ),
+    laverne_voice_vol: clampMixChannel(
+      'laverne_voice_vol',
+      obj.laverne_voice_vol,
+      fallback.laverne_voice_vol,
+    ),
+    laverne_voice_tone: normalizeVoiceTone(obj.laverne_voice_tone, fallback.laverne_voice_tone),
   }
 }
 

@@ -9,7 +9,7 @@ import type {
 } from '../data/portfolioData'
 import type { DeviceState } from '../hooks/useDeviceState'
 import type { LaverneAnimationMap } from '../lib/laverneAnimator'
-import type { BgmTrackId, WorkOutcome } from '../utils/soundEngine'
+import type { BgmTrackId, VoiceSyllableContext, WorkOutcome } from '../utils/soundEngine'
 
 export type FacilityPhase = 'loading' | 'hub'
 
@@ -131,7 +131,7 @@ export interface FacilityContextValue extends DeviceState {
   dismissOrdealBanner: () => void
   openAngelaBriefing: () => void
   closeDialogue: () => void
-  playSfx: (kind: SfxKind, param?: number | string) => void
+  playSfx: (kind: SfxKind, param?: number | string | VoiceSyllableContext) => void
   refreshPortfolioData: () => Promise<void>
   refreshLaverneAnimations: () => Promise<void>
 }

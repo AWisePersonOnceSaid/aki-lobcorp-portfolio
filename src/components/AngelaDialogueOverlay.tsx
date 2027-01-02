@@ -7,6 +7,7 @@ import {
 } from '../data/dialogues'
 import { LOBCORP_ASSETS } from '../data/portfolioData'
 import { assetUrl } from '../utils/assetUrl'
+import { extractAnimaleseContext } from '../utils/soundEngine'
 
 interface AngelaDialogueOverlayProps {
   lines: DialogueLine[]
@@ -160,7 +161,7 @@ export function AngelaDialogueOverlay({
       if (nextChar && /[A-Za-z0-9\u00C0-\u024F\u0E00-\u0E7F]/.test(nextChar)) {
         blipCounterRef.current += 1
         if (blipCounterRef.current % 2 === 1) {
-          playSfx('angelaVoice', nextChar)
+          playSfx('angelaVoice', extractAnimaleseContext(fullText, charCount))
         }
       }
     }, CHAR_INTERVAL_MS)

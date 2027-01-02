@@ -17,6 +17,8 @@ export type GalleryCategory = string
 
 export const DEFAULT_GALLERY_CATEGORIES: string[] = ['Chibi', 'Sketches', 'Animation', '3D']
 
+export type CharacterVoiceTone = 'formant' | 'soft_synth' | 'crisp_retro' | 'raspy_gremlin'
+
 export interface AudioMixConfig {
   master: number
   bgm_neutral: number
@@ -29,13 +31,23 @@ export interface AudioMixConfig {
   sfx_all_die: number
   sfx_dont_touch_me: number
   sfx_tv_static: number
-  angela_voice_pitch: number
+  angela_voice_pitch_shift: number
+  angela_voice_intonation: number
+  angela_voice_variation: number
   angela_voice_vol: number
-  laverne_voice_pitch: number
+  angela_voice_tone: CharacterVoiceTone
+  laverne_voice_pitch_shift: number
+  laverne_voice_intonation: number
+  laverne_voice_variation: number
   laverne_voice_vol: number
+  laverne_voice_tone: CharacterVoiceTone
 }
 
 export type AudioMixKey = keyof AudioMixConfig
+export type AudioMixNumericKey = Exclude<
+  AudioMixKey,
+  'angela_voice_tone' | 'laverne_voice_tone'
+>
 
 export const DEFAULT_AUDIO_MIX: AudioMixConfig = {
   master: 0.35,
@@ -49,13 +61,19 @@ export const DEFAULT_AUDIO_MIX: AudioMixConfig = {
   sfx_all_die: 0.6,
   sfx_dont_touch_me: 0.25,
   sfx_tv_static: 0.35,
-  angela_voice_pitch: 320,
+  angela_voice_pitch_shift: -1.5,
+  angela_voice_intonation: 0,
+  angela_voice_variation: 0.35,
   angela_voice_vol: 0.65,
-  laverne_voice_pitch: 540,
+  angela_voice_tone: 'formant',
+  laverne_voice_pitch_shift: 3.5,
+  laverne_voice_intonation: 0,
+  laverne_voice_variation: 0.85,
   laverne_voice_vol: 0.7,
+  laverne_voice_tone: 'raspy_gremlin',
 }
 
-export const AUDIO_MIX_MIN: Record<AudioMixKey, number> = {
+export const AUDIO_MIX_MIN: Record<AudioMixNumericKey, number> = {
   master: 0,
   bgm_neutral: 0,
   bgm_warning: 0,
@@ -67,14 +85,18 @@ export const AUDIO_MIX_MIN: Record<AudioMixKey, number> = {
   sfx_all_die: 0,
   sfx_dont_touch_me: 0,
   sfx_tv_static: 0,
-  angela_voice_pitch: 150,
+  angela_voice_pitch_shift: -12,
+  angela_voice_intonation: -1,
+  angela_voice_variation: 0,
   angela_voice_vol: 0,
-  laverne_voice_pitch: 150,
+  laverne_voice_pitch_shift: -12,
+  laverne_voice_intonation: -1,
+  laverne_voice_variation: 0,
   laverne_voice_vol: 0,
 }
 
-/** Max allowed value per channel (SFX, UI & voice volumes support up to 300% boost via Web Audio GainNode; pitches up to 900 Hz) */
-export const AUDIO_MIX_MAX: Record<AudioMixKey, number> = {
+/** Max allowed numeric value per channel (SFX, UI & voice volumes support up to 300% boost via Web Audio GainNode) */
+export const AUDIO_MIX_MAX: Record<AudioMixNumericKey, number> = {
   master: 1,
   bgm_neutral: 1,
   bgm_warning: 1,
@@ -86,9 +108,13 @@ export const AUDIO_MIX_MAX: Record<AudioMixKey, number> = {
   sfx_all_die: 3,
   sfx_dont_touch_me: 3,
   sfx_tv_static: 3,
-  angela_voice_pitch: 900,
+  angela_voice_pitch_shift: 12,
+  angela_voice_intonation: 1,
+  angela_voice_variation: 1,
   angela_voice_vol: 3,
-  laverne_voice_pitch: 900,
+  laverne_voice_pitch_shift: 12,
+  laverne_voice_intonation: 1,
+  laverne_voice_variation: 1,
   laverne_voice_vol: 3,
 }
 

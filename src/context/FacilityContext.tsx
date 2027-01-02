@@ -19,7 +19,12 @@ import { PORTFOLIO_DATA, type DepartmentId, type PortfolioDataset } from '../dat
 import { useDeviceState } from '../hooks/useDeviceState'
 import { fetchLaverneAnimations, type LaverneAnimationMap } from '../lib/laverneAnimator'
 import { fetchLivePortfolioDataset } from '../lib/supabasePortfolio'
-import { DEFAULT_MASTER_VOLUME, soundEngine, type BgmTrackId } from '../utils/soundEngine'
+import {
+  DEFAULT_MASTER_VOLUME,
+  soundEngine,
+  type BgmTrackId,
+  type VoiceSyllableContext,
+} from '../utils/soundEngine'
 import {
   FacilityContext,
   type ActiveDialogue,
@@ -348,71 +353,80 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
     }
   }, [clearOrdealTimers])
 
-  const playSfx = useCallback((kind: SfxKind, param: number | string = 0) => {
-    if (soundMutedRef.current) return
-    switch (kind) {
-      case 'hover':
-        soundEngine.playHover()
-        break
-      case 'click':
-        soundEngine.playClick()
-        break
-      case 'toggleOn':
-        soundEngine.playToggle(true)
-        break
-      case 'toggleOff':
-        soundEngine.playToggle(false)
-        break
-      case 'bootReady':
-        soundEngine.playBootReady()
-        break
-      case 'startDay':
-        soundEngine.playStartDay()
-        break
-      case 'peBoxTick':
-        soundEngine.playPeBoxTick(typeof param === 'number' ? param : 0)
-        break
-      case 'neBoxTick':
-        soundEngine.playNeBoxTick()
-        break
-      case 'workGood':
-        soundEngine.playWorkResult('GOOD')
-        break
-      case 'workNormal':
-        soundEngine.playWorkResult('NORMAL')
-        break
-      case 'workBad':
-        soundEngine.playWorkResult('BAD')
-        break
-      case 'ordealAlert':
-        soundEngine.playOrdealAlert()
-        break
-      case 'copySuccess':
-        soundEngine.playCopySuccess()
-        break
-      case 'textBlip':
-        soundEngine.playTextBlip()
-        break
-      case 'angelaVoice':
-        soundEngine.playCharacterVoiceBlip('angela', typeof param === 'string' ? param : undefined)
-        break
-      case 'laverneVoice':
-        soundEngine.playCharacterVoiceBlip('laverne', typeof param === 'string' ? param : undefined)
-        break
-      case 'slash':
-        soundEngine.playSlash()
-        break
-      case 'bounce':
-        soundEngine.playBounce()
-        break
-      case 'crossbowShot':
-        soundEngine.playCrossbowShot()
-        break
-      case 'ordealWarp':
-        soundEngine.playOrdealWarp()
-        break
-    }
-  }, [])
+  const playSfx = useCallback(
+    (kind: SfxKind, param: number | string | VoiceSyllableContext = 0) => {
+      if (soundMutedRef.current) return
+      switch (kind) {
+        case 'hover':
+          soundEngine.playHover()
+          break
+        case 'click':
+          soundEngine.playClick()
+          break
+        case 'toggleOn':
+          soundEngine.playToggle(true)
+          break
+        case 'toggleOff':
+          soundEngine.playToggle(false)
+          break
+        case 'bootReady':
+          soundEngine.playBootReady()
+          break
+        case 'startDay':
+          soundEngine.playStartDay()
+          break
+        case 'peBoxTick':
+          soundEngine.playPeBoxTick(typeof param === 'number' ? param : 0)
+          break
+        case 'neBoxTick':
+          soundEngine.playNeBoxTick()
+          break
+        case 'workGood':
+          soundEngine.playWorkResult('GOOD')
+          break
+        case 'workNormal':
+          soundEngine.playWorkResult('NORMAL')
+          break
+        case 'workBad':
+          soundEngine.playWorkResult('BAD')
+          break
+        case 'ordealAlert':
+          soundEngine.playOrdealAlert()
+          break
+        case 'copySuccess':
+          soundEngine.playCopySuccess()
+          break
+        case 'textBlip':
+          soundEngine.playTextBlip()
+          break
+        case 'angelaVoice':
+          soundEngine.playCharacterVoiceBlip(
+            'angela',
+            typeof param === 'number' ? undefined : param,
+          )
+          break
+        case 'laverneVoice':
+          soundEngine.playCharacterVoiceBlip(
+            'laverne',
+            typeof param === 'number' ? undefined : param,
+          )
+          break
+        case 'slash':
+          soundEngine.playSlash()
+          break
+        case 'bounce':
+          soundEngine.playBounce()
+          break
+        case 'crossbowShot':
+          soundEngine.playCrossbowShot()
+          break
+        case 'ordealWarp':
+          soundEngine.playOrdealWarp()
+          break
+      }
+    },
+    [],
+  )
 
   const toggleSoundMuted = useCallback(() => {
     setSoundMuted((prev) => {

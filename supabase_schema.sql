@@ -53,10 +53,16 @@ alter table public.site_settings
     "sfx_all_die": 0.60,
     "sfx_dont_touch_me": 0.25,
     "sfx_tv_static": 0.35,
-    "angela_voice_pitch": 320,
+    "angela_voice_pitch_shift": -1.5,
+    "angela_voice_intonation": 0.0,
+    "angela_voice_variation": 0.35,
     "angela_voice_vol": 0.65,
-    "laverne_voice_pitch": 540,
-    "laverne_voice_vol": 0.70
+    "angela_voice_tone": "formant",
+    "laverne_voice_pitch_shift": 3.5,
+    "laverne_voice_intonation": 0.0,
+    "laverne_voice_variation": 0.85,
+    "laverne_voice_vol": 0.70,
+    "laverne_voice_tone": "raspy_gremlin"
   }'::jsonb;
 
 -- Commission pricing tiers (ZAYIN / TETH / HE / WAW / ALEPH Containment Units)

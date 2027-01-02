@@ -4,6 +4,7 @@ import {
   DEFAULT_AUDIO_MIX,
   type AudioMixConfig,
   type AudioMixKey,
+  type CharacterVoiceTone,
 } from '../data/portfolioData'
 import { assetUrl } from './assetUrl'
 
@@ -13,10 +14,46 @@ export type CharacterVoiceId = 'angela' | 'laverne'
 
 export const DEFAULT_MASTER_VOLUME = DEFAULT_AUDIO_MIX.master
 
-export type MixChannelKey = Exclude<
-  AudioMixKey,
-  'master' | 'angela_voice_pitch' | 'laverne_voice_pitch'
->
+export type MixChannelKey =
+  | 'bgm_neutral'
+  | 'bgm_warning'
+  | 'ui_clicks'
+  | 'sfx_hover'
+  | 'sfx_click'
+  | 'sfx_glass'
+  | 'sfx_warning_click'
+  | 'sfx_all_die'
+  | 'sfx_dont_touch_me'
+  | 'sfx_tv_static'
+  | 'angela_voice_vol'
+  | 'laverne_voice_vol'
+
+export interface VoiceSyllableContext {
+  char?: string
+  vowel?: 'a' | 'e' | 'i' | 'o' | 'u'
+  questionLift?: number
+  exclamationPunch?: number
+  isConsonantBurst?: boolean
+}
+
+const GAIN_CHANNELS = new Set<string>([
+  'bgm_neutral',
+  'bgm_warning',
+  'ui_clicks',
+  'sfx_hover',
+  'sfx_click',
+  'sfx_glass',
+  'sfx_warning_click',
+  'sfx_all_die',
+  'sfx_dont_touch_me',
+  'sfx_tv_static',
+  'angela_voice_vol',
+  'laverne_voice_vol',
+])
+
+function isGainChannel(key: AudioMixKey): key is MixChannelKey {
+  return GAIN_CHANNELS.has(key)
+}
 
 type DtmSfxKind =
   | 'glass1'
@@ -62,13 +99,95 @@ function isSpeakableChar(ch?: string): boolean {
   return /[A-Za-z0-9\u00C0-\u024F\u0E00-\u0E7F]/.test(ch)
 }
 
+type VowelKey = 'a' | 'e' | 'i' | 'o' | 'u'
+
+/** Classic F1 / F2 vocal-tract vowel formant frequencies tuned for cute Animalese speech */
+const VOWEL_FORMANTS: Record<VowelKey, { f1: number; f2: number }> = {
+  a: { f1: 820, f2: 1380 },
+  e: { f1: 560, f2: 2150 },
+  i: { f1: 360, f2: 2550 },
+  o: { f1: 540, f2: 960 },
+  u: { f1: 370, f2: 880 },
+}
+
+const VOWEL_LIST: readonly VowelKey[] = ['a', 'e', 'i', 'o', 'u']
+const BASE_ANIMALESE_HZ = 310
+
+function charToDirectVowel(ch: string): VowelKey | null {
+  const lower = ch.toLowerCase()
+  if (lower === 'a') return 'a'
+  if (lower === 'e') return 'e'
+  if (lower === 'i' || lower === 'y') return 'i'
+  if (lower === 'o') return 'o'
+  if (lower === 'u' || lower === 'w') return 'u'
+  return null
+}
+
+/**
+ * Extracts Animalese phonetic & punctuation context for character `index` inside `fullText`:
+ * - Maps vowels A/E/I/O/U directly to their formant target; consonants co-articulate toward
+ *   the next vowel in the word (or a deterministic vowel hash).
+ * - Detects upcoming `?` (for rising question inflection) and `!` (for energetic punch).
+ */
+export function extractAnimaleseContext(fullText: string, index: number): VoiceSyllableContext {
+  const ch = fullText[index] ?? ''
+  let vowel: VowelKey | null = charToDirectVowel(ch)
+
+  if (!vowel) {
+    // Look ahead within the same word (up to 3 chars) so consonants blend into their syllable vowel
+    for (let k = 1; k <= 3 && index + k < fullText.length; k++) {
+      const ahead = fullText[index + k]
+      if (!ahead || /\s/.test(ahead)) break
+      const v = charToDirectVowel(ahead)
+      if (v) {
+        vowel = v
+        break
+      }
+    }
+  }
+  if (!vowel) {
+    vowel = VOWEL_LIST[(ch.charCodeAt(0) || 0) % VOWEL_LIST.length]
+  }
+
+  // Scan ahead to end of current sentence/clause to detect `?` lift or `!` punch
+  let speakableRemaining = 0
+  let endPunct: '?' | '!' | null = null
+  for (let i = index + 1; i < fullText.length; i++) {
+    const c = fullText[i]
+    if (c === '?' || c === '!') {
+      endPunct = c
+      break
+    }
+    if (c === '.' || c === '…' || c === '\n') {
+      break
+    }
+    if (isSpeakableChar(c)) {
+      speakableRemaining += 1
+    }
+  }
+
+  const questionLift =
+    endPunct === '?' && speakableRemaining <= 4 ? (5 - speakableRemaining) / 5 : 0
+  const exclamationPunch =
+    endPunct === '!' ? (speakableRemaining <= 4 ? 1 : 0.45) : 0
+  const isConsonantBurst = /[sxzfthpkc]/i.test(ch)
+
+  return {
+    char: ch,
+    vowel,
+    questionLift,
+    exclamationPunch,
+    isConsonantBurst,
+  }
+}
+
 /**
  * Unified Facility Audio Manager:
  * - HTML5 Audio BGM manager for `Neutral 01` and `First Warning` (0–100%).
  * - Web Audio API `AudioContext` + `AudioBufferSourceNode` + `GainNode` pipeline
  *   for ALL `.mp3` SFX including `hover.mp3` & `click.mp3` (0%–300% boost).
- * - Animal Crossing / Undertale-style customizable typewriter voices for Angela
- *   and Laverne (150–900 Hz pitch + 0%–300% volume).
+ * - Expressive Animalese vowel-formant synthesizer for Angela and Laverne
+ *   (Pitch Shift ±12st, Intonation ±1.0, Pitch Variation 0–100%, 4 Voice Tones, 0–300% vol).
  * - Web Audio API synthesized PE/NE-Box ticks & alert cues routed through `uiGainNode`.
  */
 class FacilitySoundEngine {
@@ -166,11 +285,7 @@ class FacilitySoundEngine {
 
   private syncActiveLiveVoices() {
     for (const voice of this.activeLiveVoices) {
-      if (
-        voice.channel !== 'master' &&
-        voice.channel !== 'angela_voice_pitch' &&
-        voice.channel !== 'laverne_voice_pitch'
-      ) {
+      if (isGainChannel(voice.channel)) {
         voice.setGain(this.getChannelGain(voice.channel))
       }
     }
@@ -336,30 +451,48 @@ class FacilitySoundEngine {
         AUDIO_MIX_MIN.sfx_tv_static,
         AUDIO_MIX_MAX.sfx_tv_static,
       ),
-      angela_voice_pitch: Math.round(
-        clampRange(
-          nextMix.angela_voice_pitch ?? this.mix.angela_voice_pitch,
-          AUDIO_MIX_MIN.angela_voice_pitch,
-          AUDIO_MIX_MAX.angela_voice_pitch,
-        ),
+      angela_voice_pitch_shift: clampRange(
+        nextMix.angela_voice_pitch_shift ?? this.mix.angela_voice_pitch_shift,
+        AUDIO_MIX_MIN.angela_voice_pitch_shift,
+        AUDIO_MIX_MAX.angela_voice_pitch_shift,
+      ),
+      angela_voice_intonation: clampRange(
+        nextMix.angela_voice_intonation ?? this.mix.angela_voice_intonation,
+        AUDIO_MIX_MIN.angela_voice_intonation,
+        AUDIO_MIX_MAX.angela_voice_intonation,
+      ),
+      angela_voice_variation: clampRange(
+        nextMix.angela_voice_variation ?? this.mix.angela_voice_variation,
+        AUDIO_MIX_MIN.angela_voice_variation,
+        AUDIO_MIX_MAX.angela_voice_variation,
       ),
       angela_voice_vol: clampRange(
         nextMix.angela_voice_vol ?? this.mix.angela_voice_vol,
         AUDIO_MIX_MIN.angela_voice_vol,
         AUDIO_MIX_MAX.angela_voice_vol,
       ),
-      laverne_voice_pitch: Math.round(
-        clampRange(
-          nextMix.laverne_voice_pitch ?? this.mix.laverne_voice_pitch,
-          AUDIO_MIX_MIN.laverne_voice_pitch,
-          AUDIO_MIX_MAX.laverne_voice_pitch,
-        ),
+      angela_voice_tone: nextMix.angela_voice_tone ?? this.mix.angela_voice_tone,
+      laverne_voice_pitch_shift: clampRange(
+        nextMix.laverne_voice_pitch_shift ?? this.mix.laverne_voice_pitch_shift,
+        AUDIO_MIX_MIN.laverne_voice_pitch_shift,
+        AUDIO_MIX_MAX.laverne_voice_pitch_shift,
+      ),
+      laverne_voice_intonation: clampRange(
+        nextMix.laverne_voice_intonation ?? this.mix.laverne_voice_intonation,
+        AUDIO_MIX_MIN.laverne_voice_intonation,
+        AUDIO_MIX_MAX.laverne_voice_intonation,
+      ),
+      laverne_voice_variation: clampRange(
+        nextMix.laverne_voice_variation ?? this.mix.laverne_voice_variation,
+        AUDIO_MIX_MIN.laverne_voice_variation,
+        AUDIO_MIX_MAX.laverne_voice_variation,
       ),
       laverne_voice_vol: clampRange(
         nextMix.laverne_voice_vol ?? this.mix.laverne_voice_vol,
         AUDIO_MIX_MIN.laverne_voice_vol,
         AUDIO_MIX_MAX.laverne_voice_vol,
       ),
+      laverne_voice_tone: nextMix.laverne_voice_tone ?? this.mix.laverne_voice_tone,
     }
     this.syncUiGainNode()
     this.syncActiveLiveVoices()
@@ -930,9 +1063,12 @@ class FacilitySoundEngine {
   updatePreviewMix(draftMix: AudioMixConfig) {
     if (!this.activePreviewVoice) return
     const key = this.activePreviewVoice.channel
-    if (key === 'angela_voice_pitch' || key === 'laverne_voice_pitch') return
-    const channelGain = key === 'master' ? draftMix.bgm_neutral : draftMix[key]
-    this.activePreviewVoice.setGain(draftMix.master * channelGain)
+    if (key === 'master') {
+      this.activePreviewVoice.setGain(draftMix.master * draftMix.bgm_neutral)
+      return
+    }
+    if (!isGainChannel(key)) return
+    this.activePreviewVoice.setGain(draftMix.master * draftMix[key])
   }
 
   private playPreviewUiBurst(effectiveGain: number, kind: 'master' | 'ui_clicks') {
@@ -976,17 +1112,50 @@ class FacilitySoundEngine {
     }
   }
 
-  /**
-   * Synthesizes a single expressive Animal Crossing / Undertale-style voice blip
-   * with ±6% natural random pitch inflection and character-specific timbre:
-   * - Angela: smooth, calm, slightly synthetic sine + subtle triangle harmonic
-   * - Laverne: bouncy, mischievous gremlin triangle + soft filtered sawtooth chirp
-   */
-  private synthesizeVoiceBlip(
+  private getVoiceProfile(
     character: CharacterVoiceId,
-    basePitchHz: number,
+    sourceMix: AudioMixConfig = this.mix,
+  ): {
+    pitchShift: number
+    intonation: number
+    variation: number
+    vol: number
+    tone: CharacterVoiceTone
+  } {
+    if (character === 'angela') {
+      return {
+        pitchShift: sourceMix.angela_voice_pitch_shift,
+        intonation: sourceMix.angela_voice_intonation,
+        variation: sourceMix.angela_voice_variation,
+        vol: sourceMix.angela_voice_vol,
+        tone: sourceMix.angela_voice_tone,
+      }
+    }
+    return {
+      pitchShift: sourceMix.laverne_voice_pitch_shift,
+      intonation: sourceMix.laverne_voice_intonation,
+      variation: sourceMix.laverne_voice_variation,
+      vol: sourceMix.laverne_voice_vol,
+      tone: sourceMix.laverne_voice_tone,
+    }
+  }
+
+  /**
+   * Expressive Web Audio Animalese Synthesizer:
+   * - Musical semitone pitch shift: `BASE_ANIMALESE_HZ * 2 ** (pitchShift / 12)`
+   * - Pitch Variation (`0..1`): `0%` = deadpan monotone, `100%` = lively Animal Crossing chatter
+   * - Intonation (`-1..+1`): smooth syllable pitch glide + automatic `?` lift & `!` punch
+   * - Vowel-formant parallel bandpass filter bank (`F1` + `F2` for A/E/I/O/U) + 4 Voice Tones
+   */
+  private synthesizeAnimaleseSyllable(
+    profile: {
+      pitchShift: number
+      intonation: number
+      variation: number
+      tone: CharacterVoiceTone
+    },
     effectiveGain: number,
-    char?: string,
+    context: VoiceSyllableContext = {},
   ) {
     const gainValue = clampBoost(effectiveGain)
     if (gainValue <= 0) return
@@ -995,94 +1164,150 @@ class FacilitySoundEngine {
 
     try {
       const now = ctx.currentTime
-      const clampedPitch = clampRange(basePitchHz, 150, 900)
-      // Subtle ±6% random pitch inflection per syllable + tiny letter-based Animalese nuance
-      const randomInflection = 1 + (Math.random() * 2 - 1) * 0.06
-      const letterHint = char ? ((char.charCodeAt(0) % 7) - 3) * 0.008 : 0
-      const freq = clampedPitch * (randomInflection + letterHint)
+      const pitchShift = clampRange(profile.pitchShift, -12, 12)
+      const intonation = clampRange(profile.intonation, -1, 1)
+      const variation = clamp01(profile.variation)
+      const vowel = context.vowel ?? 'a'
+      const questionLift = clamp01(context.questionLift ?? 0)
+      const exclamationPunch = clamp01(context.exclamationPunch ?? 0)
 
+      // 1) Musical base pitch via 2 ** (pitchShift / 12)
+      const baseFreq = BASE_ANIMALESE_HZ * Math.pow(2, pitchShift / 12)
+
+      // 2) Pitch Variation (0% = robotic monotone, 100% = expressive Animalese bounce)
+      const randUnit = Math.random() * 2 - 1 // -1..+1
+      const letterBias = context.char ? ((context.char.charCodeAt(0) % 7) - 3) / 3 : 0
+      const varSemitones = variation * (randUnit * 2.8 + letterBias * 1.1)
+      const startFreq = clampRange(baseFreq * Math.pow(2, varSemitones / 12), 85, 1600)
+
+      // 3) Intonation glide (-1..+1) + automatic `?` rising inflection + `!` energetic flick
+      const glideSemitones =
+        intonation * 4.5 + questionLift * 4.2 + (exclamationPunch > 0.7 ? 1.7 : 0)
+      const endFreq = clampRange(startFreq * Math.pow(2, glideSemitones / 12), 80, 1850)
+
+      // Output bus (with exclamation punch boost)
       const out = this.getSfxOutputNode(ctx)
       const bus = ctx.createGain()
-      bus.gain.value = gainValue
+      bus.gain.value = clampBoost(gainValue * (1 + exclamationPunch * 0.22))
       bus.connect(out)
 
-      const filter = ctx.createBiquadFilter()
-      filter.type = 'lowpass'
-      filter.connect(bus)
+      // 4) Parallel Vowel-Formant Bandpass Filter Bank (F1 + F2) + warm lowpass polish
+      const formants = VOWEL_FORMANTS[vowel]
+      const tractScale =
+        Math.pow(2, pitchShift / 36) * (profile.tone === 'raspy_gremlin' ? 1.12 : 1.0)
+      const f1Freq = clampRange(formants.f1 * tractScale, 240, 1500)
+      const f2Freq = clampRange(formants.f2 * tractScale, 680, 3600)
 
-      if (character === 'angela') {
-        // Calm, refined, gently synthetic voice (sine core + quiet upper triangle harmonic)
-        filter.frequency.setValueAtTime(Math.min(4200, freq * 4.5), now)
-        filter.Q.setValueAtTime(0.8, now)
+      const toneCfg: Record<
+        CharacterVoiceTone,
+        { dur: number; q1: number; q2: number; lp: number; f1Gain: number; f2Gain: number; bodyGain: number }
+      > = {
+        formant: { dur: 0.06, q1: 4.8, q2: 5.8, lp: 4200, f1Gain: 0.95, f2Gain: 0.65, bodyGain: 0.22 },
+        soft_synth: { dur: 0.064, q1: 2.8, q2: 3.4, lp: 3100, f1Gain: 0.75, f2Gain: 0.45, bodyGain: 0.36 },
+        crisp_retro: { dur: 0.048, q1: 3.8, q2: 4.6, lp: 4800, f1Gain: 0.8, f2Gain: 0.6, bodyGain: 0.25 },
+        raspy_gremlin: { dur: 0.056, q1: 5.0, q2: 6.0, lp: 4600, f1Gain: 0.92, f2Gain: 0.72, bodyGain: 0.18 },
+      }
+      const cfg = toneCfg[profile.tone] ?? toneCfg.formant
+      const dur = cfg.dur
 
-        const dur = 0.052
-        const oscMain = ctx.createOscillator()
-        const oscHarm = ctx.createOscillator()
-        const envMain = ctx.createGain()
-        const envHarm = ctx.createGain()
+      const lpPolish = ctx.createBiquadFilter()
+      lpPolish.type = 'lowpass'
+      lpPolish.frequency.setValueAtTime(cfg.lp, now)
+      lpPolish.Q.setValueAtTime(0.7, now)
+      lpPolish.connect(bus)
 
-        oscMain.type = 'sine'
-        oscMain.frequency.setValueAtTime(freq, now)
-        oscMain.frequency.exponentialRampToValueAtTime(freq * 0.975, now + dur)
+      const env = ctx.createGain()
+      env.gain.setValueAtTime(0.0001, now)
+      env.gain.exponentialRampToValueAtTime(0.58, now + 0.006)
+      env.gain.exponentialRampToValueAtTime(0.46, now + dur * 0.55)
+      env.gain.exponentialRampToValueAtTime(0.0001, now + dur)
+      env.connect(lpPolish)
 
-        oscHarm.type = 'triangle'
-        oscHarm.frequency.setValueAtTime(freq * 1.5, now)
-        oscHarm.frequency.exponentialRampToValueAtTime(freq * 1.47, now + dur)
+      const f1 = ctx.createBiquadFilter()
+      f1.type = 'bandpass'
+      f1.frequency.setValueAtTime(f1Freq, now)
+      f1.Q.setValueAtTime(cfg.q1, now)
+      const g1 = ctx.createGain()
+      g1.gain.value = cfg.f1Gain
+      f1.connect(g1)
+      g1.connect(env)
 
-        envMain.gain.setValueAtTime(0.0001, now)
-        envMain.gain.exponentialRampToValueAtTime(0.46, now + 0.006)
-        envMain.gain.exponentialRampToValueAtTime(0.0001, now + dur)
+      const f2 = ctx.createBiquadFilter()
+      f2.type = 'bandpass'
+      f2.frequency.setValueAtTime(f2Freq, now)
+      f2.Q.setValueAtTime(cfg.q2, now)
+      const g2 = ctx.createGain()
+      g2.gain.value = cfg.f2Gain
+      f2.connect(g2)
+      g2.connect(env)
 
-        envHarm.gain.setValueAtTime(0.0001, now)
-        envHarm.gain.exponentialRampToValueAtTime(0.11, now + 0.005)
-        envHarm.gain.exponentialRampToValueAtTime(0.0001, now + dur * 0.85)
+      const body = ctx.createBiquadFilter()
+      body.type = 'lowpass'
+      body.frequency.setValueAtTime(clampRange(startFreq * 2.2, 320, 1400), now)
+      const gBody = ctx.createGain()
+      gBody.gain.value = cfg.bodyGain
+      body.connect(gBody)
+      gBody.connect(env)
 
-        oscMain.connect(envMain)
-        envMain.connect(filter)
-        oscHarm.connect(envHarm)
-        envHarm.connect(filter)
+      // Source mixer node feeding F1, F2, and body in parallel
+      const sourceMix = ctx.createGain()
+      sourceMix.gain.value = 1
+      sourceMix.connect(f1)
+      sourceMix.connect(f2)
+      sourceMix.connect(body)
 
-        oscMain.start(now)
-        oscHarm.start(now)
-        oscMain.stop(now + dur + 0.012)
-        oscHarm.stop(now + dur + 0.012)
+      // 5) Vocal cord oscillators tailored per Voice Tone
+      const addOsc = (type: OscillatorType, detuneCents: number, ratio: number, weight: number) => {
+        const osc = ctx.createOscillator()
+        const g = ctx.createGain()
+        osc.type = type
+        osc.detune.setValueAtTime(detuneCents, now)
+        osc.frequency.setValueAtTime(startFreq * ratio, now)
+        osc.frequency.exponentialRampToValueAtTime(endFreq * ratio, now + dur * 0.92)
+        g.gain.value = weight
+        osc.connect(g)
+        g.connect(sourceMix)
+        osc.start(now)
+        osc.stop(now + dur + 0.014)
+      }
+
+      if (profile.tone === 'formant') {
+        addOsc('sawtooth', 0, 1, 0.72)
+        addOsc('triangle', 4, 1, 0.34)
+      } else if (profile.tone === 'soft_synth') {
+        addOsc('triangle', 0, 1, 0.72)
+        addOsc('sine', 0, 2, 0.24)
+      } else if (profile.tone === 'crisp_retro') {
+        addOsc('square', 0, 1, 0.56)
+        addOsc('triangle', -3, 1, 0.38)
       } else {
-        // Laverne: bouncy, mischievous gremlin triangle + soft lowpassed sawtooth with cheeky chirp
-        filter.frequency.setValueAtTime(Math.min(4600, freq * 3.8), now)
-        filter.Q.setValueAtTime(1.5, now)
+        // raspy_gremlin: dual detuned sawtooth grit + lively upper harmonic
+        addOsc('sawtooth', -9, 1, 0.56)
+        addOsc('sawtooth', 16, 1, 0.44)
+        addOsc('triangle', 0, 1.5, 0.16)
+      }
 
-        const dur = 0.048
-        const oscTri = ctx.createOscillator()
-        const oscSaw = ctx.createOscillator()
-        const envTri = ctx.createGain()
-        const envSaw = ctx.createGain()
-
-        oscTri.type = 'triangle'
-        oscTri.frequency.setValueAtTime(freq * 0.96, now)
-        oscTri.frequency.exponentialRampToValueAtTime(freq * 1.07, now + dur * 0.72)
-        oscTri.frequency.exponentialRampToValueAtTime(freq * 1.01, now + dur)
-
-        oscSaw.type = 'sawtooth'
-        oscSaw.frequency.setValueAtTime(freq * 0.96, now)
-        oscSaw.frequency.exponentialRampToValueAtTime(freq * 1.06, now + dur * 0.72)
-
-        envTri.gain.setValueAtTime(0.0001, now)
-        envTri.gain.exponentialRampToValueAtTime(0.42, now + 0.003)
-        envTri.gain.exponentialRampToValueAtTime(0.0001, now + dur)
-
-        envSaw.gain.setValueAtTime(0.0001, now)
-        envSaw.gain.exponentialRampToValueAtTime(0.14, now + 0.003)
-        envSaw.gain.exponentialRampToValueAtTime(0.0001, now + dur * 0.85)
-
-        oscTri.connect(envTri)
-        envTri.connect(filter)
-        oscSaw.connect(envSaw)
-        envSaw.connect(filter)
-
-        oscTri.start(now)
-        oscSaw.start(now)
-        oscTri.stop(now + dur + 0.012)
-        oscSaw.stop(now + dur + 0.012)
+      // 6) Tiny 10ms airy consonant onset burst for plosives/sibilants (gives true speech snap)
+      if (context.isConsonantBurst && profile.tone !== 'soft_synth') {
+        const burstDur = 0.012
+        const count = Math.max(32, Math.floor(ctx.sampleRate * burstDur))
+        const noiseBuf = ctx.createBuffer(1, count, ctx.sampleRate)
+        const data = noiseBuf.getChannelData(0)
+        for (let i = 0; i < count; i++) {
+          data[i] = (Math.random() * 2 - 1) * (1 - i / count)
+        }
+        const noiseSrc = ctx.createBufferSource()
+        noiseSrc.buffer = noiseBuf
+        const hp = ctx.createBiquadFilter()
+        hp.type = 'highpass'
+        hp.frequency.value = 1900
+        const ng = ctx.createGain()
+        ng.gain.value = profile.tone === 'raspy_gremlin' ? 0.18 : 0.11
+        noiseSrc.connect(hp)
+        hp.connect(ng)
+        ng.connect(bus)
+        noiseSrc.start(now)
+        noiseSrc.stop(now + burstDur + 0.004)
       }
     } catch {
       // ignore autoplay / Web Audio errors
@@ -1090,53 +1315,61 @@ class FacilitySoundEngine {
   }
 
   /**
-   * Plays a ~1-second Animal Crossing-style sample sentence preview for Angela or Laverne
-   * using the live draft pitch & volume in `/admin` -> `8. AUDIO MIXER`.
+   * Plays an expressive Animalese sample sentence preview for Angela or Laverne
+   * using the live draft Pitch Shift, Intonation, Pitch Variation, Voice Tone & Volume.
    */
   previewCharacterVoice(
     character: CharacterVoiceId,
     draftMix: AudioMixConfig,
+    customSampleText?: string,
     onEnded?: () => void,
   ): { label: string; looping: boolean } {
     this.stopPreview()
     const token = this.previewSessionToken
-    const sample =
+    const fallbackSample =
       character === 'angela'
-        ? 'Welcome back, Manager.'
-        : 'Heheh! Ready for chaos?'
-    const pitch =
-      character === 'angela' ? draftMix.angela_voice_pitch : draftMix.laverne_voice_pitch
-    const vol = character === 'angela' ? draftMix.angela_voice_vol : draftMix.laverne_voice_vol
-    const effectiveGain = clampBoost(draftMix.master * vol)
+        ? 'Welcome back, Manager! Are we ready for Day 01?'
+        : 'Heheh! Wanna cause some chaos, Manager?!'
+    const sample =
+      customSampleText && customSampleText.trim().length > 0
+        ? customSampleText.trim().slice(0, 120)
+        : fallbackSample
+
+    const profile = this.getVoiceProfile(character, draftMix)
+    const effectiveGain = clampBoost(draftMix.master * profile.vol)
 
     let elapsedMs = 0
     for (let i = 0; i < sample.length; i++) {
       const ch = sample[i]
       if (!isSpeakableChar(ch)) {
-        elapsedMs += ch === ',' || ch === '!' ? 95 : 50
+        if (ch === ',' || ch === ';' || ch === ':') elapsedMs += 90
+        else if (ch === '.' || ch === '!' || ch === '?' || ch === '…') elapsedMs += 130
+        else elapsedMs += 42
         continue
       }
+      const ctxInfo = extractAnimaleseContext(sample, i)
       const scheduledAt = elapsedMs
       const id = window.setTimeout(() => {
         if (this.previewSessionToken !== token) return
-        this.synthesizeVoiceBlip(character, pitch, effectiveGain, ch)
+        this.synthesizeAnimaleseSyllable(profile, effectiveGain, ctxInfo)
       }, scheduledAt)
       this.previewVoiceTimers.push(id)
-      elapsedMs += character === 'angela' ? 62 : 54
+      elapsedMs += character === 'angela' ? 60 : 52
     }
 
     const doneId = window.setTimeout(() => {
       if (this.previewSessionToken !== token) return
       this.previewVoiceTimers = []
       onEnded?.()
-    }, elapsedMs + 120)
+    }, elapsedMs + 130)
     this.previewVoiceTimers.push(doneId)
 
+    const shiftLabel = `${profile.pitchShift >= 0 ? '+' : ''}${profile.pitchShift.toFixed(1)} st`
     return {
       label:
         character === 'angela'
-          ? `Angela Voice (${pitch} Hz)`
-          : `Laverne Voice (${pitch} Hz)`,
+          ? `Angela Voice (${shiftLabel})`
+          : `Laverne Voice (${shiftLabel})`,
       looping: false,
     }
   }
@@ -1146,11 +1379,23 @@ class FacilitySoundEngine {
     draftMix: AudioMixConfig,
     onEnded?: () => void,
   ): { label: string; looping: boolean } {
-    if (channel === 'angela_voice_pitch' || channel === 'angela_voice_vol') {
-      return this.previewCharacterVoice('angela', draftMix, onEnded)
+    if (
+      channel === 'angela_voice_pitch_shift' ||
+      channel === 'angela_voice_intonation' ||
+      channel === 'angela_voice_variation' ||
+      channel === 'angela_voice_vol' ||
+      channel === 'angela_voice_tone'
+    ) {
+      return this.previewCharacterVoice('angela', draftMix, undefined, onEnded)
     }
-    if (channel === 'laverne_voice_pitch' || channel === 'laverne_voice_vol') {
-      return this.previewCharacterVoice('laverne', draftMix, onEnded)
+    if (
+      channel === 'laverne_voice_pitch_shift' ||
+      channel === 'laverne_voice_intonation' ||
+      channel === 'laverne_voice_variation' ||
+      channel === 'laverne_voice_vol' ||
+      channel === 'laverne_voice_tone'
+    ) {
+      return this.previewCharacterVoice('laverne', draftMix, undefined, onEnded)
     }
 
     this.stopPreview()
@@ -1319,16 +1564,24 @@ class FacilitySoundEngine {
     })
   }
 
-  playCharacterVoiceBlip(character: CharacterVoiceId, char?: string) {
+  playCharacterVoiceBlip(
+    character: CharacterVoiceId,
+    input?: string | VoiceSyllableContext,
+  ) {
     if (this.isMuted || this.masterVolume <= 0) return
-    if (char !== undefined && !isSpeakableChar(char)) return
-    const pitch =
-      character === 'angela' ? this.mix.angela_voice_pitch : this.mix.laverne_voice_pitch
+    const context: VoiceSyllableContext =
+      typeof input === 'string'
+        ? extractAnimaleseContext(input, 0)
+        : (input ?? { vowel: 'a' })
+    if (context.char !== undefined && !isSpeakableChar(context.char)) return
+
+    const profile = this.getVoiceProfile(character)
     const volKey: MixChannelKey =
       character === 'angela' ? 'angela_voice_vol' : 'laverne_voice_vol'
     const effectiveGain = this.getChannelGain(volKey)
     if (effectiveGain <= 0) return
-    this.synthesizeVoiceBlip(character, pitch, effectiveGain, char)
+
+    this.synthesizeAnimaleseSyllable(profile, effectiveGain, context)
   }
 
   // =========================================================================
