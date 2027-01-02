@@ -17,6 +17,7 @@ import {
 import {
   DEFAULT_LAVERNE_RIG,
   SOFT_MESH_SPECS,
+  type LaverneBrowVariant,
   type LaverneEyeVariant,
   type LaverneMouthVariant,
   type LavernePartId,
@@ -114,6 +115,10 @@ export function AdminAnimatorTab({
       talk2: createBaseAnimationClip('talk2'),
       work: createBaseAnimationClip('work'),
       suppress: createBaseAnimationClip('suppress'),
+      panic_idle: createBaseAnimationClip('panic_idle'),
+      panic_walk: createBaseAnimationClip('panic_walk'),
+      panic_run: createBaseAnimationClip('panic_run'),
+      death: createBaseAnimationClip('death'),
     }),
     [],
   )
@@ -208,16 +213,35 @@ export function AdminAnimatorTab({
     }
   }, [onionSkin, clip, currentTimeMs])
 
+  const isPanicClip =
+    selectedClipName === 'panic_idle' ||
+    selectedClipName === 'panic_walk' ||
+    selectedClipName === 'panic_run'
+
+  const activeBrows: LaverneBrowVariant =
+    evaluated.brows ?? (isPanicClip || selectedClipName === 'death' ? 'panic' : 'normal')
+
   const activeEye: LaverneEyeVariant =
     evaluated.eye ??
-    (selectedClipName === 'dance'
-      ? 'closed'
-      : selectedClipName === 'talk1' || selectedClipName === 'suppress'
-        ? 'battle'
-        : 'open')
+    (selectedClipName === 'death'
+      ? 'dead'
+      : isPanicClip
+        ? 'panic'
+        : selectedClipName === 'dance'
+          ? 'closed'
+          : selectedClipName === 'talk1' || selectedClipName === 'suppress'
+            ? 'battle'
+            : 'open')
 
   const activeMouth: LaverneMouthVariant =
-    evaluated.mouth ?? (selectedClipName === 'suppress' ? 'battle' : 'closed')
+    evaluated.mouth ??
+    (selectedClipName === 'death'
+      ? 'dead'
+      : isPanicClip
+        ? 'panic'
+        : selectedClipName === 'suppress'
+          ? 'battle'
+          : 'closed')
 
   const activeBoneValues: ActiveBoneValues = useMemo(() => {
     const part = resolvedParts.find((p) => p.id === selectedBoneId) ?? resolvedParts[0]
@@ -376,7 +400,7 @@ export function AdminAnimatorTab({
   }, [clip.duration_ms, currentTimeMs, updateCurrentClip, onToast])
 
   const handleChangeSpriteSwap = useCallback(
-    (eye: LaverneEyeVariant, mouth: LaverneMouthVariant) => {
+    (eye: LaverneEyeVariant, mouth: LaverneMouthVariant, brows: LaverneBrowVariant) => {
       const snappedTime = Math.max(0, Math.min(clip.duration_ms, Math.round(currentTimeMs / 5) * 5))
       updateCurrentClip((prev) => {
         const list = [...prev.tracks.sprites].sort((a, b) => a.timeMs - b.timeMs)
@@ -384,10 +408,10 @@ export function AdminAnimatorTab({
         let savedId: string
         if (idx >= 0) {
           savedId = list[idx].id
-          list[idx] = { ...list[idx], eye, mouth }
+          list[idx] = { ...list[idx], brows, eye, mouth }
         } else {
           savedId = makeKeyframeId()
-          list.push({ id: savedId, timeMs: snappedTime, eye, mouth })
+          list.push({ id: savedId, timeMs: snappedTime, brows, eye, mouth })
           list.sort((a, b) => a.timeMs - b.timeMs)
         }
         setSelectedKeyframe({ kind: 'sprite', keyframeId: savedId })
@@ -460,7 +484,7 @@ export function AdminAnimatorTab({
     } else {
       const sk = clip.tracks.sprites.find((k) => k.id === selectedKeyframe.keyframeId)
       if (!sk) return
-      setClipboard({ kind: 'sprite', data: { eye: sk.eye, mouth: sk.mouth } })
+      setClipboard({ kind: 'sprite', data: { brows: sk.brows, eye: sk.eye, mouth: sk.mouth } })
       onToast('success', 'Copied sprite keyframe to clipboard.')
     }
   }, [selectedKeyframe, clip, onToast])
@@ -473,8 +497,12 @@ export function AdminAnimatorTab({
         value: clipboard.data.zIndex,
       })
       onToast('success', `Pasted keyframe onto ${selectedBoneId} @ ${Math.round(currentTimeMs)}ms.`)
-    } else if (clipboard.data.eye || clipboard.data.mouth) {
-      handleChangeSpriteSwap(clipboard.data.eye ?? activeEye, clipboard.data.mouth ?? activeMouth)
+    } else if (clipboard.data.brows || clipboard.data.eye || clipboard.data.mouth) {
+      handleChangeSpriteSwap(
+        clipboard.data.eye ?? activeEye,
+        clipboard.data.mouth ?? activeMouth,
+        clipboard.data.brows ?? activeBrows,
+      )
       onToast('success', `Pasted sprite swap @ ${Math.round(currentTimeMs)}ms.`)
     }
   }, [
@@ -484,6 +512,7 @@ export function AdminAnimatorTab({
     currentTimeMs,
     onToast,
     handleChangeSpriteSwap,
+    activeBrows,
     activeEye,
     activeMouth,
   ])
@@ -1011,6 +1040,7 @@ export function AdminAnimatorTab({
             resolvedParts={resolvedParts}
             selectedBoneId={selectedBoneId}
             activeValues={activeBoneValues}
+            activeBrows={activeBrows}
             activeEye={activeEye}
             activeMouth={activeMouth}
             autoKey={autoKey}
@@ -1030,6 +1060,7 @@ export function AdminAnimatorTab({
           resolvedParts={resolvedParts}
           pose={studioMode === 'rig' ? rigBasePose : evaluated.pose}
           zOverrides={studioMode === 'rig' ? {} : evaluated.zOverrides}
+          brows={studioMode === 'rig' ? 'normal' : activeBrows}
           eye={studioMode === 'rig' ? 'open' : activeEye}
           mouth={studioMode === 'rig' ? 'closed' : activeMouth}
           workPropsVisible={studioMode === 'animate' && selectedClipName === 'work'}

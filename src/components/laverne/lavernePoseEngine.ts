@@ -1,6 +1,7 @@
 import {
   DEFAULT_LAVERNE_RIG,
   type BonePoseOffset,
+  type LaverneBrowVariant,
   type LaverneEyeVariant,
   type LaverneMouthVariant,
   type LavernePartId,
@@ -19,6 +20,10 @@ export type FrontPageClipName =
   | 'talk2'
   | 'work'
   | 'suppress'
+  | 'panic_idle'
+  | 'panic_walk'
+  | 'panic_run'
+  | 'death'
 
 export type CrossbowMode = 'back' | 'aiming_horizontal'
 
@@ -26,6 +31,7 @@ export interface FrontPagePoseFrame {
   parts: LaverneRigPart[]
   pose: RigPoseMap
   zOverrides: Partial<Record<LavernePartId, number>>
+  brows: LaverneBrowVariant
   eye: LaverneEyeVariant
   mouth: LaverneMouthVariant
   workPropsVisible: boolean
@@ -201,76 +207,163 @@ export function computeLavernePose(input: PoseInput): RigPoseMap {
   } = input
 
   if (state === 'DEATH') {
-    // 2-stage collapse:
-    // 0..140ms: sharp fatal shock stagger backward
-    // 140..500ms: drops sideways onto the facility floor and lies limp
-    const shockT = smoothstep(Math.min(1, stateElapsedMs / 140))
-    const fallT = smoothstep(Math.max(0, Math.min(1, (stateElapsedMs - 120) / 360)))
-    const settleBounce =
-      stateElapsedMs > 460 && stateElapsedMs < 640
-        ? Math.sin(((stateElapsedMs - 460) / 180) * Math.PI) * -7
+    // Match IMG_1174 ("Panic Death 2"):
+    // 0..160ms: sharp shock jolt
+    // 160..620ms: drops sharply onto her knees (legs folded beneath her) and slumps forward-down onto the floor with limp arms
+    const shockT = smoothstep(Math.min(1, stateElapsedMs / 160))
+    const kneelT = smoothstep(Math.max(0, Math.min(1, (stateElapsedMs - 110) / 300)))
+    const slumpT = smoothstep(Math.max(0, Math.min(1, (stateElapsedMs - 260) / 380)))
+    const floorThud =
+      stateElapsedMs > 580 && stateElapsedMs < 760
+        ? Math.sin(((stateElapsedMs - 580) / 180) * Math.PI) * -5
         : 0
 
-    const torsoRot = lerp(0, -14, shockT) * (1 - fallT) + lerp(0, -86, fallT)
-    const torsoTy = lerp(0, -16, shockT) * (1 - fallT) + lerp(0, 128, fallT) + settleBounce
-    const torsoTx = lerp(0, -12, shockT) * (1 - fallT) + lerp(0, -28, fallT)
+    const torsoRot = lerp(0, 8, shockT) * (1 - kneelT) + lerp(0, -24, kneelT) + lerp(0, -40, slumpT)
+    const torsoTy =
+      lerp(0, -10, shockT) * (1 - kneelT) + lerp(0, 68, kneelT) + lerp(0, 46, slumpT) + floorThud
+    const torsoTx = lerp(0, -16, slumpT)
 
     return {
       torso: { tx: torsoTx, ty: torsoTy, rot: torsoRot },
-      weapon: { tx: 0, ty: 0, rot: lerp(0, 22, fallT) },
+      weapon: { tx: 0, ty: 0, rot: lerp(0, 14, slumpT) },
       cloak_l: { tx: 0, ty: 0, rot: 0 },
       cloak_r: { tx: 0, ty: 0, rot: 0 },
-      head: { rot: lerp(0, -22, shockT) * (1 - fallT) + lerp(0, -16, fallT) },
-      back_hair: { rot: lerp(0, 18, fallT) },
+      head: {
+        ty: lerp(0, 10, slumpT),
+        rot: lerp(0, -12, kneelT) + lerp(0, -10, slumpT),
+      },
+      back_hair: { rot: lerp(0, 16, slumpT) },
       front_hair: { rot: 0 },
-      upper_arm_l: { rot: lerp(0, 48, shockT) * (1 - fallT) + lerp(0, 68, fallT) },
-      lower_arm_l: { rot: lerp(0, 18, fallT) },
-      hand_l: { rot: lerp(0, 14, fallT) },
-      upper_arm_r: { rot: lerp(0, -54, shockT) * (1 - fallT) + lerp(0, -22, fallT) },
-      lower_arm_r: { rot: lerp(0, -28, fallT) },
-      hand_r: { rot: lerp(0, -12, fallT) },
-      upper_leg_l: { rot: lerp(0, 16, fallT) },
-      lower_leg_l: { rot: lerp(0, 18, fallT) },
-      upper_leg_r: { rot: lerp(0, -12, fallT) },
-      lower_leg_r: { rot: lerp(0, 14, fallT) },
+      // Arms hang limp and heavy down toward/onto the floor
+      upper_arm_l: { rot: lerp(0, 26, kneelT) + lerp(0, 24, slumpT) },
+      lower_arm_l: { rot: lerp(0, 14, slumpT) },
+      hand_l: { rot: lerp(0, 12, slumpT) },
+      upper_arm_r: { rot: lerp(0, 24, kneelT) + lerp(0, 20, slumpT) },
+      lower_arm_r: { rot: lerp(0, 18, slumpT) },
+      hand_r: { rot: lerp(0, 10, slumpT) },
+      // Legs fold sharply beneath her into kneeling collapse (IMG_1174)
+      upper_leg_l: { rot: lerp(0, 56, kneelT) },
+      lower_leg_l: { rot: lerp(0, -104, kneelT) },
+      upper_leg_r: { rot: lerp(0, 46, kneelT) },
+      lower_leg_r: { rot: lerp(0, -96, kneelT) },
     }
   }
 
-  if (state === 'PANIC') {
-    // Classic Lobotomy Corp SP-0 mental breakdown: frantic shivering, hunched posture, hands clutching temples
-    const shiver = Math.sin(t * 44)
-    const jitter = Math.cos(t * 31)
-    const tremble = Math.sin(t * 17)
+  if (state === 'PANIC_IDLE') {
+    // Head tilted downward + violent rapid micro-trembling on head and arms
+    const micro = Math.sin(t * 58)
+    const micro2 = Math.cos(t * 47)
+    const shiver = Math.sin(t * 29)
 
     return {
       torso: {
-        tx: shiver * 4.5,
-        ty: 10 + Math.abs(tremble) * 5,
-        rot: 7 + jitter * 4.5,
+        tx: micro * 2.8,
+        ty: 10 + Math.abs(shiver) * 2.5,
+        rot: -7 + micro2 * 2.6,
       },
       weapon: { tx: 0, ty: 0, rot: 0 },
       cloak_l: { tx: 0, ty: 0, rot: 0 },
       cloak_r: { tx: 0, ty: 0, rot: 0 },
       head: {
-        tx: -shiver * 3.5,
-        ty: 4 + jitter * 2,
-        rot: -10 + shiver * 7,
-        scaleX: 1.03 + shiver * 0.02,
-        scaleY: 0.96 - shiver * 0.02,
+        tx: -micro * 3.8,
+        ty: 8 + micro2 * 2.2,
+        rot: -16 + micro * 5.2,
       },
-      back_hair: { rot: shiver * 6 },
+      back_hair: { rot: 4 + micro2 * 3.5 },
       front_hair: { rot: 0 },
-      // Both arms clutch upward toward her head/temples in panic!
-      upper_arm_l: { tx: 4, ty: -6, rot: 92 + shiver * 7 },
-      lower_arm_l: { rot: 74 + jitter * 9 },
-      hand_l: { rot: 12 + shiver * 8 },
-      upper_arm_r: { tx: -4, ty: -6, rot: -96 + jitter * 7 },
-      lower_arm_r: { rot: -78 + shiver * 9 },
-      hand_r: { rot: -12 + jitter * 8 },
-      upper_leg_l: { rot: -8 + shiver * 4 },
-      lower_leg_l: { rot: 12 - shiver * 4 },
-      upper_leg_r: { rot: 8 - jitter * 4 },
-      lower_leg_r: { rot: 10 + jitter * 4 },
+      // Tense trembling arms slightly curled inward in front of chest
+      upper_arm_l: { tx: micro * 2, ty: 2, rot: 30 + micro * 6.5 },
+      lower_arm_l: { rot: 44 + micro2 * 8 },
+      hand_l: { rot: 14 + micro * 9 },
+      upper_arm_r: { tx: -micro * 2, ty: 2, rot: 34 + micro2 * 6.5 },
+      lower_arm_r: { rot: 42 + micro * 8 },
+      hand_r: { rot: 12 + micro2 * 9 },
+      upper_leg_l: { rot: -4 + shiver * 2 },
+      lower_leg_l: { rot: 8 - shiver * 2 },
+      upper_leg_r: { rot: 5 - shiver * 2 },
+      lower_leg_r: { rot: 8 + shiver * 2 },
+    }
+  }
+
+  if (state === 'PANIC_WALK') {
+    // Match Bongbong Panic Walk (IMG_1173 right): hunched forward, head drooping down,
+    // arms hanging weakly in front of knees/lap, slow exhausted shuffle!
+    const freq = 4.2
+    const phase = t * freq
+    const s = Math.sin(phase)
+    const c = Math.cos(phase)
+    const tremble = Math.sin(t * 36) * 1.4
+    const heavyBob = Math.abs(s) * 6
+
+    return {
+      torso: {
+        tx: -4,
+        ty: 18 + heavyBob,
+        rot: -16 + c * 2.2,
+      },
+      weapon: { tx: 0, ty: 0, rot: 0 },
+      cloak_l: { tx: 0, ty: 0, rot: 0 },
+      cloak_r: { tx: 0, ty: 0, rot: 0 },
+      head: {
+        tx: tremble,
+        ty: 7 + heavyBob * 0.4,
+        rot: -14 + Math.sin(phase - 0.5) * 3.5 + tremble * 1.2,
+      },
+      back_hair: { rot: 10 + Math.sin(phase - 0.8) * 3 },
+      front_hair: { rot: 0 },
+      // Weak drooping arms dangling forward in front of her knees/lap
+      upper_arm_l: { rot: 26 - s * 8 },
+      lower_arm_l: { rot: 14 + Math.max(0, -s) * 8 },
+      hand_l: { rot: 8 + tremble },
+      upper_arm_r: { rot: 30 + s * 8 },
+      lower_arm_r: { rot: 18 + Math.max(0, s) * 8 },
+      hand_r: { rot: 10 - tremble },
+      // Slow hunched shuffle stride with bent knees
+      upper_leg_l: { rot: 14 + s * 18 },
+      lower_leg_l: { rot: -18 - Math.max(0, -c) * 18 },
+      upper_leg_r: { rot: 14 - s * 18 },
+      lower_leg_r: { rot: -18 - Math.max(0, c) * 18 },
+    }
+  }
+
+  if (state === 'PANIC_RUN') {
+    // Match Bongbong Panic Run (IMG_1173 left): leaning forward, BOTH arms thrown UP clutching
+    // the sides of her head/ears, legs pumping rapidly in frantic sprint!
+    const freq = 15.5
+    const phase = t * freq
+    const s = Math.sin(phase)
+    const c = Math.cos(phase)
+    const shiver = Math.sin(t * 48)
+    const sprintBounce = -Math.abs(s) * 15
+
+    return {
+      torso: {
+        tx: -4,
+        ty: 4 + sprintBounce,
+        rot: -14 + c * 4.5,
+      },
+      weapon: { tx: 0, ty: 0, rot: 0 },
+      cloak_l: { tx: 0, ty: 0, rot: 0 },
+      cloak_r: { tx: 0, ty: 0, rot: 0 },
+      head: {
+        tx: shiver * 2.2,
+        ty: -Math.abs(s) * 3,
+        rot: -6 + s * 5 + shiver * 3.5,
+      },
+      back_hair: { rot: 18 + Math.sin(phase - 0.7) * 8 },
+      front_hair: { rot: 0 },
+      // BOTH arms thrown UP framing & clutching the sides of her head/ears!
+      upper_arm_l: { tx: 4, ty: -10, rot: 132 + shiver * 5 },
+      lower_arm_l: { rot: 22 + c * 7 },
+      hand_l: { rot: 10 + shiver * 6 },
+      upper_arm_r: { tx: -4, ty: -10, rot: -134 + shiver * 5 },
+      lower_arm_r: { rot: -24 - c * 7 },
+      hand_r: { rot: -10 - shiver * 6 },
+      // Rapid high-knee frantic sprinting legs
+      upper_leg_l: { rot: 8 + s * 42 },
+      lower_leg_l: { rot: -22 - Math.max(0, -c) * 44 },
+      upper_leg_r: { rot: 8 - s * 42 },
+      lower_leg_r: { rot: -22 - Math.max(0, c) * 44 },
     }
   }
 
@@ -528,14 +621,18 @@ export const FRONT_PAGE_CLIP_DURATIONS_MS: Record<FrontPageClipName, number> = {
   talk2: 1750, // subtle talking hand gesture
   work: 1200, // clipboard & pen scribble cycle
   suppress: 920, // exact front-page 0.92s crossbow shot & recoil cycle
+  panic_idle: 800, // rapid violent head/arm trembling loop
+  panic_walk: 1500, // slow hunched exhausted panic shuffle (~2*pi / 4.2s)
+  panic_run: 420, // rapid frantic sprint clutching head (~2*pi / 15.5s)
+  death: 1000, // drop to knees & collapse face-down onto floor (non-looping)
 }
 
 /**
- * Shared procedural front-page animation evaluator for ALL 7 clip states.
+ * Shared procedural front-page animation evaluator for ALL 11 clip states.
  * Outputs every bone's exact `tx, ty, rot, scaleX, scaleY` (folding `flipX`
  * directly into `scaleX` so `01_weapon.png` points horizontally forward in
- * `suppress`), exact `zOverrides`, exact `eye` & `mouth` sprites, exact
- * `workPropsVisible` & `crossbowMode`, and dance root bounce scales.
+ * `suppress`), exact `zOverrides`, exact `brows`, `eye`, & `mouth` sprites,
+ * exact `workPropsVisible` & `crossbowMode`, and dance root bounce scales.
  *
  * Used BOTH by the live front page AND by `/admin` -> `7. ANIMATOR` to sample
  * 100% authentic base keyframes!
@@ -546,7 +643,10 @@ export function evaluateFrontPagePose(
   baseParts: LaverneRigPart[] = DEFAULT_LAVERNE_RIG,
 ): FrontPagePoseFrame {
   const durationMs = FRONT_PAGE_CLIP_DURATIONS_MS[clipName]
-  const wrappedMs = ((timeMs % durationMs) + durationMs) % durationMs
+  const wrappedMs =
+    clipName === 'death'
+      ? Math.max(0, Math.min(durationMs, timeMs))
+      : ((timeMs % durationMs) + durationMs) % durationMs
   const timeSec = wrappedMs / 1000
 
   const state: LaverneState =
@@ -560,7 +660,15 @@ export function evaluateFrontPagePose(
             ? 'WORK'
             : clipName === 'suppress'
               ? 'ATTACK'
-              : 'TALK'
+              : clipName === 'panic_idle'
+                ? 'PANIC_IDLE'
+                : clipName === 'panic_walk'
+                  ? 'PANIC_WALK'
+                  : clipName === 'panic_run'
+                    ? 'PANIC_RUN'
+                    : clipName === 'death'
+                      ? 'DEATH'
+                      : 'TALK'
 
   // In `suppress`, match the front page's exact 0.92s shot cadence & 5.2/s recoil decay
   const recoilAmount =
@@ -576,6 +684,7 @@ export function evaluateFrontPagePose(
     recoilAmount,
     dropFactor: 0,
     talkVariant: clipName === 'talk2' ? 2 : 1,
+    stateElapsedMs: wrappedMs,
   })
 
   // Fold `flipX` cleanly into `scaleX` and propagate any per-pose pivot overrides onto `parts`
@@ -617,10 +726,18 @@ export function evaluateFrontPagePose(
     zOverrides.hand_r = 22
     zOverrides.lower_arm_r = 22
   } else if (clipName === 'suppress') {
-    zOverrides.weapon = 25
+    // Weapon z=12 -> computeLayerZIndex = 125:
+    // strictly IN FRONT OF Torso (101), Cloak (112/123), & Arm L (31/42/53),
+    // strictly BEHIND Head (130), Arm R (171/182/193), & Front Hair (200) (matches IMG_1176!)
+    zOverrides.weapon = 12
+  } else if (clipName === 'panic_run') {
+    zOverrides.upper_arm_r = 21
+    zOverrides.hand_r = 21
+    zOverrides.lower_arm_r = 21
   }
 
-  // Exact eye & mouth sprites matching front-page LaverneStage
+  // Exact brows, eye & mouth sprites matching front-page LaverneStage
+  let brows: LaverneBrowVariant = 'normal'
   let eye: LaverneEyeVariant = 'open'
   let mouth: LaverneMouthVariant = 'closed'
 
@@ -630,6 +747,14 @@ export function evaluateFrontPagePose(
   } else if (clipName === 'suppress') {
     eye = 'battle'
     mouth = 'battle'
+  } else if (clipName === 'panic_idle' || clipName === 'panic_walk' || clipName === 'panic_run') {
+    brows = 'panic'
+    eye = 'panic'
+    mouth = 'panic'
+  } else if (clipName === 'death') {
+    brows = 'panic'
+    eye = 'dead'
+    mouth = 'dead'
   } else if (clipName === 'talk1' || clipName === 'talk2') {
     eye = clipName === 'talk1' ? 'battle' : 'open'
     const progress = wrappedMs / durationMs
@@ -650,6 +775,7 @@ export function evaluateFrontPagePose(
     parts,
     pose,
     zOverrides,
+    brows,
     eye,
     mouth,
     workPropsVisible: clipName === 'work',

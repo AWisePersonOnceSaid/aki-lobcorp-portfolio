@@ -11,10 +11,12 @@ import {
   ZoomOut,
 } from 'lucide-react'
 import {
+  LAVERNE_BROW_FILES,
   LAVERNE_CANVAS_SIZE,
   LAVERNE_EYE_FILES,
   LAVERNE_MOUTH_FILES,
   solveForwardKinematics,
+  type LaverneBrowVariant,
   type LaverneEyeVariant,
   type LaverneMouthVariant,
   type LavernePartId,
@@ -39,6 +41,7 @@ interface AnimatorStageViewportProps {
   resolvedParts: LaverneRigPart[]
   pose: RigPoseMap
   zOverrides: Partial<Record<LavernePartId, number>>
+  brows: LaverneBrowVariant
   eye: LaverneEyeVariant
   mouth: LaverneMouthVariant
   workPropsVisible: boolean
@@ -77,6 +80,14 @@ function clipNameToSoftMeshState(clipName: LaverneClipName): LaverneState {
       return 'WORK'
     case 'suppress':
       return 'ATTACK'
+    case 'panic_idle':
+      return 'PANIC_IDLE'
+    case 'panic_walk':
+      return 'PANIC_WALK'
+    case 'panic_run':
+      return 'PANIC_RUN'
+    case 'death':
+      return 'DEATH'
     case 'talk1':
     case 'talk2':
       return 'TALK'
@@ -105,9 +116,11 @@ function applyMat2D(m: Mat2D, x: number, y: number): [number, number] {
 
 function partFilename(
   part: LaverneRigPart,
+  brows: LaverneBrowVariant,
   eye: LaverneEyeVariant,
   mouth: LaverneMouthVariant,
 ): string {
+  if (part.id === 'brows') return LAVERNE_BROW_FILES[brows]
   if (part.id === 'eyes') return LAVERNE_EYE_FILES[eye]
   if (part.id === 'mouth') return LAVERNE_MOUTH_FILES[mouth]
   return part.filename
@@ -118,6 +131,7 @@ export function AnimatorStageViewport({
   resolvedParts,
   pose,
   zOverrides,
+  brows,
   eye,
   mouth,
   workPropsVisible,
@@ -546,7 +560,7 @@ export function AnimatorStageViewport({
               {sortedDrawParts.map((part) => (
                 <img
                   key={`prev-${part.id}`}
-                  src={assetUrl(`/assets/laverne/${partFilename(part, eye, mouth)}`)}
+                  src={assetUrl(`/assets/laverne/${partFilename(part, brows, eye, mouth)}`)}
                   alt=""
                   draggable={false}
                   className="pointer-events-none absolute top-0 left-0 h-full w-full object-contain"
@@ -572,7 +586,7 @@ export function AnimatorStageViewport({
               {sortedDrawParts.map((part) => (
                 <img
                   key={`next-${part.id}`}
-                  src={assetUrl(`/assets/laverne/${partFilename(part, eye, mouth)}`)}
+                  src={assetUrl(`/assets/laverne/${partFilename(part, brows, eye, mouth)}`)}
                   alt=""
                   draggable={false}
                   className="pointer-events-none absolute top-0 left-0 h-full w-full object-contain"
@@ -592,6 +606,7 @@ export function AnimatorStageViewport({
               parts={resolvedParts}
               pose={pose}
               zOverrides={zOverrides}
+              brows={brows}
               eye={eye}
               mouth={mouth}
               facingRight={mirrored}

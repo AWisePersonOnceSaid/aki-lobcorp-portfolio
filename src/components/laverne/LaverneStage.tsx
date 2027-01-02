@@ -5,6 +5,7 @@ import {
   DEFAULT_LAVERNE_RIG,
   charToMouthVariant,
   type DawnOrdealType,
+  type LaverneBrowVariant,
   type LaverneEyeVariant,
   type LaverneMouthVariant,
   type LavernePartId,
@@ -128,6 +129,7 @@ interface RenderSnapshot {
   weaponPhase: WeaponCombatPhase
   weaponDrawT: number
   recoilAmount: number
+  brows: LaverneBrowVariant
   eye: LaverneEyeVariant
   enemy: ActiveOrdealEnemy | null
   bolts: CrossbowBolt[]
@@ -158,12 +160,16 @@ function resolveClipNameForState(
   if (state === 'WALK') return 'walk'
   if (state === 'WORK') return 'work'
   if (state === 'ATTACK') return 'suppress'
+  if (state === 'PANIC_IDLE') return 'panic_idle'
+  if (state === 'PANIC_WALK') return 'panic_walk'
+  if (state === 'PANIC_RUN') return 'panic_run'
+  if (state === 'DEATH') return 'death'
   if (state === 'TALK') return talkVariant === 1 ? 'talk1' : 'talk2'
   return null
 }
 
 /**
- * Interactive 26-File Rigged Page Doll (Agent Laverne) + Randomized 4 Dawn Ordeals.
+ * Interactive 31-File Rigged Page Doll (Agent Laverne) + Randomized 4 Dawn Ordeals.
  *
  * - Clean game-authentic doll with zero floating buttons, debug boxes, or public rig overlays.
  * - All rig setup & animation editing lives exclusively inside `/admin` -> `7. ANIMATOR`.
@@ -210,6 +216,7 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
     weaponPhase: 'holstered',
     weaponDrawT: 0,
     recoilAmount: 0,
+    brows: 'normal',
     eye: 'open',
     enemy: null,
     bolts: [],
@@ -250,6 +257,9 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
     danceHoldUntil: 0,
     talkHoldUntil: 0,
     panicHoldUntil: 0,
+    panicSubState: 'PANIC_IDLE' as 'PANIC_IDLE' | 'PANIC_WALK' | 'PANIC_RUN',
+    panicSubTimer: 0,
+    panicTargetX: 360,
     deathHoldUntil: 0,
     wasDead: false,
     blinkTimer: 3.4,
@@ -376,8 +386,13 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
       sim.danceHoldUntil = 0
       sim.workHoldUntil = 0
       sim.isDragging = false
-      sim.state = 'PANIC'
-      sim.panicHoldUntil = nowSec + 4.8
+      sim.state = 'PANIC_IDLE'
+      sim.panicSubState = 'PANIC_IDLE'
+      sim.panicSubTimer = 1.5
+      sim.panicHoldUntil = nowSec + 8.0
+      const vw = typeof window !== 'undefined' ? window.innerWidth : 1280
+      sim.panicTargetX =
+        sim.x < vw * 0.5 ? clamp(vw - 260, 180, vw - 140) : clamp(120, 60, vw - 260)
       const panicLines = [
         "MY HEAD— DON'T PRESS THAT BUTTON AGAIN!!",
         'SP CRITICAL!! GET THAT SOUND OUT OF MY HEAD!!',
@@ -399,13 +414,13 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
       sim.weaponPhase = 'holstered'
       sim.weaponDrawT = 0
       sim.state = 'DEATH'
-      sim.deathHoldUntil = nowSec + 6.5
+      sim.deathHoldUntil = nowSec + 10.0
       sim.wasDead = true
       const nowMs = performance.now()
       const dmgId = `dtm-death-${nowMs}`
       const timer = window.setTimeout(() => {
         setSpeech(null)
-        setMouth('closed')
+        setMouth('dead')
         setDamagePopups((prev) => [
           ...prev.slice(-4),
           {
@@ -868,24 +883,71 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
         sim.weaponPhase = 'holstered'
         sim.weaponDrawT = 0
       } else if (sim.wasDead) {
-        // Cleanly recover back onto her feet after the All Agents Die duration finishes
+        // Dramatically pop back up onto her feet with a groggy recovery line
         sim.wasDead = false
         sim.state = 'IDLE'
         sim.aiTimer = 3.2
-        sim.squashX = 1.08
-        sim.squashY = 0.92
-        speakLine('AGENT LAVERNE', "...Okay, I'm NEVER going near that red button again.", 4.2)
+        sim.vy = 260
+        sim.squashX = 0.88
+        sim.squashY = 1.15
+        playSfxRef.current('bounce')
+        const reviveLines = [
+          "...Ugh... my head... did someone press the red button again?",
+          "I'm alive?! ...Barely. Never touching O-05-47 again.",
+          "*cough* ...Okay, whoever pressed that button owes me a drink.",
+        ]
+        speakLine('AGENT LAVERNE', pickRandom(reviveLines, sim.lastLine), 4.6)
       } else if (sim.isDragging) {
         sim.state = 'DRAG'
         sim.weaponPhase = 'holstered'
         sim.weaponDrawT = 0
       } else if (timeSec < sim.panicHoldUntil) {
-        sim.state = 'PANIC'
         sim.weaponPhase = 'holstered'
         sim.weaponDrawT = 0
-        // Frantic restless jittering during SP-0 panic
-        const jitterDir = Math.sin(timeSec * 15) >= 0 ? 1 : -1
-        sim.x = clamp(sim.x + jitterDir * 54 * dt, minX, maxX)
+        sim.panicSubTimer -= dt
+        if (sim.panicSubTimer <= 0) {
+          // Cycle PANIC_IDLE (violent tremble) -> PANIC_RUN (frantic head-clutching sprint) -> PANIC_WALK (slumped shuffle)
+          if (sim.panicSubState === 'PANIC_IDLE') {
+            sim.panicSubState = 'PANIC_RUN'
+            sim.panicSubTimer = 2.6
+            sim.panicTargetX =
+              sim.x < (minX + maxX) * 0.5 ? maxX - 30 : minX + 30
+          } else if (sim.panicSubState === 'PANIC_RUN') {
+            sim.panicSubState = 'PANIC_WALK'
+            sim.panicSubTimer = 2.4
+            sim.panicTargetX =
+              sim.x < (minX + maxX) * 0.5
+                ? clamp(sim.x + 220, minX, maxX)
+                : clamp(sim.x - 220, minX, maxX)
+          } else {
+            sim.panicSubState = 'PANIC_IDLE'
+            sim.panicSubTimer = 1.6
+          }
+        }
+        sim.state = sim.panicSubState
+        if (sim.panicSubState === 'PANIC_RUN') {
+          const dx = sim.panicTargetX - sim.x
+          if (Math.abs(dx) < 28) {
+            sim.panicTargetX = sim.x < (minX + maxX) * 0.5 ? maxX - 24 : minX + 24
+          } else {
+            const nextFacing = dx < 0 ? 'left' : 'right'
+            if (sim.facing !== nextFacing) {
+              sim.facing = nextFacing
+              sim.flipImpulse = nextFacing === 'right' ? 18 : -18
+            }
+            sim.x = clamp(sim.x + Math.sign(dx) * 215 * dt, minX, maxX)
+          }
+        } else if (sim.panicSubState === 'PANIC_WALK') {
+          const dx = sim.panicTargetX - sim.x
+          if (Math.abs(dx) >= 12) {
+            const nextFacing = dx < 0 ? 'left' : 'right'
+            if (sim.facing !== nextFacing) {
+              sim.facing = nextFacing
+              sim.flipImpulse = nextFacing === 'right' ? 10 : -10
+            }
+            sim.x = clamp(sim.x + Math.sign(dx) * 46 * dt, minX, maxX)
+          }
+        }
       } else if (livingEnemy) {
         sim.state = 'ATTACK'
         const lavCenter = sim.x + DOLL_SIZE * 0.5
@@ -1024,23 +1086,31 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
       }
 
       // 9. Commit React visual snapshot smoothly (~55-60fps)
-      // - DEATH / DANCE: closed eyes (15_eyes_closed.png)
-      // - PANIC / ATTACK / drawn crossbow / Talk 1 (Thinking Pose): battle eyes (15_eyes_battle.png)
+      // - DEATH: 15_eyes_dead.png + 14_brows_panic.png + 16_mouth_dead.png
+      // - PANIC_IDLE / PANIC_WALK / PANIC_RUN: 15_eyes_panic.png + 14_brows_panic.png + 16_mouth_panic.png
+      // - DANCE: closed eyes (15_eyes_closed.png)
+      // - ATTACK / drawn crossbow / Talk 1 (Thinking Pose): battle eyes (15_eyes_battle.png)
       // - Default: open eyes with natural periodic blinks
+      const isPanicState =
+        sim.state === 'PANIC_IDLE' || sim.state === 'PANIC_WALK' || sim.state === 'PANIC_RUN'
       const isBattleMode = sim.state === 'ATTACK' || sim.weaponPhase !== 'holstered'
       const isThinkingTalk = sim.state === 'TALK' && sim.talkVariant === 1
+      const browsVariant: LaverneBrowVariant =
+        sim.state === 'DEATH' || isPanicState ? 'panic' : 'normal'
       const eyeVariant: LaverneEyeVariant =
-        sim.state === 'DEATH' || sim.state === 'DANCE'
-          ? 'closed'
-          : sim.state === 'PANIC'
-            ? 'battle'
-            : isBattleMode || isThinkingTalk
-              ? sim.blinkClosingFor > 0
-                ? 'closed'
-                : 'battle'
-              : sim.blinkClosingFor > 0
-                ? 'closed'
-                : 'open'
+        sim.state === 'DEATH'
+          ? 'dead'
+          : isPanicState
+            ? 'panic'
+            : sim.state === 'DANCE'
+              ? 'closed'
+              : isBattleMode || isThinkingTalk
+                ? sim.blinkClosingFor > 0
+                  ? 'closed'
+                  : 'battle'
+                : sim.blinkClosingFor > 0
+                  ? 'closed'
+                  : 'open'
 
       const stateClockKey = `${sim.state}:${sim.talkVariant}`
       if (clipClockRef.current.key !== stateClockKey) {
@@ -1066,6 +1136,7 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
           weaponPhase: sim.weaponPhase,
           weaponDrawT: sim.weaponDrawT,
           recoilAmount: sim.recoilAmount,
+          brows: browsVariant,
           eye: eyeVariant,
           enemy: sim.enemy ? { ...sim.enemy } : null,
           bolts: sim.bolts.map((b) => ({ ...b })),
@@ -1091,6 +1162,13 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
     return () => window.clearTimeout(timer)
   }, [damagePopups, muzzleFlashes, dustPuffs])
 
+  // Revive Laverne early when clicking her collapsed body on the floor
+  const reviveFromDeath = () => {
+    const sim = simRef.current
+    if (sim.state !== 'DEATH') return
+    sim.deathHoldUntil = 0
+  }
+
   // Pointer handlers: Desktop gets Drag & Drop + Tap; Tablet Lite Mode gets pure Tap-to-Talk (zero scroll hijack!)
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (liteMode) {
@@ -1099,7 +1177,10 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
     }
     if (e.button !== 0) return
     const sim = simRef.current
-    if (sim.state === 'DEATH') return
+    if (sim.state === 'DEATH') {
+      reviveFromDeath()
+      return
+    }
     e.currentTarget.setPointerCapture(e.pointerId)
 
     sim.isPointerDown = true
@@ -1195,7 +1276,10 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
   const handleLiteTap = () => {
     if (!liteMode) return
     const sim = simRef.current
-    if (sim.state === 'DEATH') return
+    if (sim.state === 'DEATH') {
+      reviveFromDeath()
+      return
+    }
     if (!sim.enemy || sim.enemy.dead) {
       sim.state = 'TALK'
     }
@@ -1232,15 +1316,20 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
   const effectiveRigParts = customFrame ? customFrame.parts : rigParts
   const weaponInFront = snap.weaponDrawT >= 0.45
 
-  // Fierce battle mouth (`16_mouth_battle.png`) activates during combat/panic; closed during DEATH
-  const isBattleFace =
-    snap.state === 'ATTACK' || snap.state === 'PANIC' || snap.weaponPhase !== 'holstered'
+  const isPanicView =
+    snap.state === 'PANIC_IDLE' || snap.state === 'PANIC_WALK' || snap.state === 'PANIC_RUN'
+  const isBattleFace = snap.state === 'ATTACK' || snap.weaponPhase !== 'holstered'
+  const effectiveBrows: LaverneBrowVariant = customFrame?.brows ?? snap.brows
   const effectiveEye: LaverneEyeVariant = customFrame?.eye ?? snap.eye
   const effectiveMouth: LaverneMouthVariant =
-    snap.state === 'DEATH'
-      ? 'closed'
-      : (customFrame?.mouth ??
-        (isBattleFace && (mouth === 'closed' || snap.recoilAmount > 0.15) ? 'battle' : mouth))
+    customFrame?.mouth ??
+    (snap.state === 'DEATH'
+      ? 'dead'
+      : isPanicView
+        ? 'panic'
+        : isBattleFace && (mouth === 'closed' || snap.recoilAmount > 0.15)
+          ? 'battle'
+          : mouth)
 
   // Procedural z-index overrides matching evaluateFrontPagePose 1-to-1
   const leftArmZIndex =
@@ -1249,7 +1338,7 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
       : snap.state === 'WORK'
         ? 14
         : 3
-  const rightArmZIndex = snap.state === 'DANCE' ? 22 : 17
+  const rightArmZIndex = snap.state === 'DANCE' ? 22 : snap.state === 'PANIC_RUN' ? 21 : 17
 
   const proceduralZOverrides: Partial<Record<LavernePartId, number>> = {}
   if (snap.state === 'TALK' && snap.talkVariant === 1) {
@@ -1265,9 +1354,14 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
     proceduralZOverrides.upper_arm_r = 22
     proceduralZOverrides.hand_r = 22
     proceduralZOverrides.lower_arm_r = 22
+  } else if (snap.state === 'PANIC_RUN') {
+    proceduralZOverrides.upper_arm_r = 21
+    proceduralZOverrides.hand_r = 21
+    proceduralZOverrides.lower_arm_r = 21
   }
   if (weaponInFront) {
-    proceduralZOverrides.weapon = 25
+    // Strictly in front of Torso/Cloak/Arm L and strictly BEHIND Head & Arm R (`17`–`19`) (matches IMG_1176!)
+    proceduralZOverrides.weapon = 12
   }
 
   const effectiveZOverrides = customFrame ? customFrame.zOverrides : proceduralZOverrides
@@ -1481,6 +1575,7 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
         data-lite-mode={liteMode ? 'true' : 'false'}
         data-eye-variant={effectiveEye}
         data-mouth-variant={effectiveMouth}
+        data-brows-variant={effectiveBrows}
         data-talk-variant={snap.talkVariant}
         data-custom-clip={customFrame && activeClipName ? activeClipName : undefined}
         data-left-arm-z={leftArmZIndex}
@@ -1493,11 +1588,13 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
         className={`pointer-events-auto absolute will-change-transform ${
-          liteMode
+          snap.state === 'DEATH'
             ? 'cursor-pointer'
-            : snap.state === 'DRAG'
-              ? 'touch-none cursor-grabbing'
-              : 'touch-none cursor-grab'
+            : liteMode
+              ? 'cursor-pointer'
+              : snap.state === 'DRAG'
+                ? 'touch-none cursor-grabbing'
+                : 'touch-none cursor-grab'
         }`}
         style={{
           left: `${snap.x}px`,
@@ -1510,13 +1607,15 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
           <div
             id="laverne-speech-bubble"
             className={`pointer-events-none absolute left-1/2 z-50 w-[268px] -translate-x-1/2 border-2 border-[#F4F39E] bg-[#0B0D0F]/95 px-3 py-2 shadow-[0_8px_28px_rgba(0,0,0,0.88)] ${
-              snap.state === 'PANIC' ? 'bottom-[calc(100%+36px)]' : 'bottom-[calc(100%+20px)]'
+              isPanicView ? 'bottom-[calc(100%+36px)]' : 'bottom-[calc(100%+20px)]'
             }`}
           >
             <div className="mb-1 flex items-center justify-between border-b border-[#F4F39E]/25 pb-0.5 font-mono text-[9px] font-bold tracking-[0.14em] uppercase">
               <span
                 className={
-                  speech.tag.includes('SUPPRESS') || speech.tag.includes('DRAGGED')
+                  speech.tag.includes('SUPPRESS') ||
+                  speech.tag.includes('DRAGGED') ||
+                  speech.tag.includes('PANIC')
                     ? 'text-[#FF5964]'
                     : speech.tag.includes('WORK')
                       ? 'text-[#1EF232]'
@@ -1538,7 +1637,7 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
         )}
 
         {/* Lobotomy Corp PANIC (Event 1) & AGENT DECEASED (Event 2) status badges */}
-        {snap.state === 'PANIC' && (
+        {isPanicView && (
           <div
             id="laverne-panic-badge"
             className="pointer-events-none absolute -top-7 left-1/2 z-48 -translate-x-1/2 animate-pulse border border-[#FF5964] bg-[#220609]/95 px-2 py-0.5 font-mono text-[10px] font-extrabold tracking-[0.16em] whitespace-nowrap text-[#FF5964] uppercase shadow-[0_0_14px_rgba(230,30,42,0.7)]"
@@ -1550,9 +1649,14 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
         {snap.state === 'DEATH' && (
           <div
             id="laverne-death-badge"
-            className="pointer-events-none absolute top-14 left-1/2 z-48 -translate-x-1/2 border-2 border-[#E61E2A] bg-[#0B0405]/95 px-2.5 py-0.5 font-display text-xs font-extrabold tracking-[0.18em] whitespace-nowrap text-[#FF3B47] uppercase shadow-[0_0_18px_rgba(230,30,42,0.8)]"
+            className="pointer-events-none absolute top-14 left-1/2 z-48 flex -translate-x-1/2 flex-col items-center gap-0.5"
           >
-            AGENT DECEASED
+            <span className="border-2 border-[#E61E2A] bg-[#0B0405]/95 px-2.5 py-0.5 font-display text-xs font-extrabold tracking-[0.18em] whitespace-nowrap text-[#FF3B47] uppercase shadow-[0_0_18px_rgba(230,30,42,0.8)]">
+              AGENT DECEASED
+            </span>
+            <span className="font-mono text-[9px] tracking-[0.12em] whitespace-nowrap text-[#F4F39E]/80 uppercase">
+              CLICK TO REVIVE
+            </span>
           </div>
         )}
 
@@ -1566,14 +1670,14 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
           }}
         />
 
-        {/* Shared 26-File Rigged Character Renderer (identical to /admin -> 7. ANIMATOR) */}
+        {/* Shared 31-File Rigged Character Renderer (identical to /admin -> 7. ANIMATOR) */}
         <div
           className="h-full w-full transition-[filter] duration-300"
           style={{
             filter:
               snap.state === 'DEATH'
-                ? 'saturate(0.45) brightness(0.82) drop-shadow(0 0 10px rgba(230,30,42,0.55))'
-                : snap.state === 'PANIC'
+                ? 'saturate(0.55) brightness(0.86) drop-shadow(0 0 10px rgba(230,30,42,0.55))'
+                : isPanicView
                   ? 'drop-shadow(0 0 10px rgba(230,30,42,0.6))'
                   : 'none',
           }}
@@ -1583,6 +1687,7 @@ export function LaverneStage({ liteMode = false }: LaverneStageProps) {
             parts={effectiveRigParts}
             pose={pose}
             zOverrides={effectiveZOverrides}
+            brows={effectiveBrows}
             eye={effectiveEye}
             mouth={effectiveMouth}
             facingRight={effectiveFacing === 'right'}

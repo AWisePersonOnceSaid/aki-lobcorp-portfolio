@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import {
   DEFAULT_LAVERNE_RIG,
+  type LaverneBrowVariant,
   type LaverneEyeVariant,
   type LaverneMouthVariant,
   type LavernePartId,
@@ -38,6 +39,7 @@ interface AnimatorHierarchyPanelProps {
   resolvedParts: LaverneRigPart[]
   selectedBoneId: LavernePartId
   activeValues: ActiveBoneValues
+  activeBrows: LaverneBrowVariant
   activeEye: LaverneEyeVariant
   activeMouth: LaverneMouthVariant
   autoKey: boolean
@@ -51,14 +53,25 @@ interface AnimatorHierarchyPanelProps {
     value: number | undefined,
   ) => void
   onKeySelectedBone: () => void
-  onChangeSpriteSwap: (eye: LaverneEyeVariant, mouth: LaverneMouthVariant) => void
+  onChangeSpriteSwap: (
+    eye: LaverneEyeVariant,
+    mouth: LaverneMouthVariant,
+    brows: LaverneBrowVariant,
+  ) => void
   onActivatePivotTool: () => void
 }
+
+const BROW_OPTIONS: { value: LaverneBrowVariant; label: string }[] = [
+  { value: 'normal', label: 'Normal' },
+  { value: 'panic', label: 'Panic' },
+]
 
 const EYE_OPTIONS: { value: LaverneEyeVariant; label: string }[] = [
   { value: 'open', label: 'Open' },
   { value: 'closed', label: 'Closed' },
   { value: 'battle', label: 'Battle' },
+  { value: 'panic', label: 'Panic' },
+  { value: 'dead', label: 'Dead' },
 ]
 
 const MOUTH_OPTIONS: { value: LaverneMouthVariant; label: string }[] = [
@@ -67,6 +80,8 @@ const MOUTH_OPTIONS: { value: LaverneMouthVariant; label: string }[] = [
   { value: 'e', label: 'E' },
   { value: 'ou', label: 'OU' },
   { value: 'battle', label: 'Battle' },
+  { value: 'panic', label: 'Panic' },
+  { value: 'dead', label: 'Dead' },
 ]
 
 export function AnimatorHierarchyPanel({
@@ -74,6 +89,7 @@ export function AnimatorHierarchyPanel({
   resolvedParts,
   selectedBoneId,
   activeValues,
+  activeBrows,
   activeEye,
   activeMouth,
   autoKey,
@@ -488,10 +504,34 @@ export function AnimatorHierarchyPanel({
           </div>
         </div>
 
-        {/* Sprite Swaps (Eyes & Mouth) */}
+        {/* Sprite Swaps (Brows, Eyes & Mouth) */}
         <div className="space-y-2 border border-[#26261D] bg-[#12120E] p-2">
           <div className="text-[9px] font-bold tracking-[0.12em] text-[#1EF232] uppercase">
             SPRITE SWAPS (KEYED AT PLAYHEAD)
+          </div>
+
+          <div>
+            <div className="mb-1 flex items-center gap-1 text-[9px] text-[#8E8D63] uppercase">
+              <Layers className="h-3 w-3 text-[#1EF232]" />
+              Brows (`14_brows*`)
+            </div>
+            <div className="grid grid-cols-2 gap-1">
+              {BROW_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  id={`animator-brows-${opt.value}`}
+                  type="button"
+                  onClick={() => onChangeSpriteSwap(activeEye, activeMouth, opt.value)}
+                  className={`cursor-pointer border py-1 text-[10px] font-bold uppercase transition-colors ${
+                    activeBrows === opt.value
+                      ? 'border-[#1EF232] bg-[#1EF232] text-[#0A0A0A]'
+                      : 'border-[#333328] bg-[#0B0B09] text-[#C8C794] hover:border-[#1EF232]/60'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div>
@@ -503,8 +543,9 @@ export function AnimatorHierarchyPanel({
               {EYE_OPTIONS.map((opt) => (
                 <button
                   key={opt.value}
+                  id={`animator-eye-${opt.value}`}
                   type="button"
-                  onClick={() => onChangeSpriteSwap(opt.value, activeMouth)}
+                  onClick={() => onChangeSpriteSwap(opt.value, activeMouth, activeBrows)}
                   className={`cursor-pointer border py-1 text-[10px] font-bold uppercase transition-colors ${
                     activeEye === opt.value
                       ? 'border-[#1EF232] bg-[#1EF232] text-[#0A0A0A]'
@@ -522,12 +563,13 @@ export function AnimatorHierarchyPanel({
               <Smile className="h-3 w-3 text-[#1EF232]" />
               Mouth (`16_mouth_*`)
             </div>
-            <div className="grid grid-cols-5 gap-1">
+            <div className="grid grid-cols-4 gap-1">
               {MOUTH_OPTIONS.map((opt) => (
                 <button
                   key={opt.value}
+                  id={`animator-mouth-${opt.value}`}
                   type="button"
-                  onClick={() => onChangeSpriteSwap(activeEye, opt.value)}
+                  onClick={() => onChangeSpriteSwap(activeEye, opt.value, activeBrows)}
                   className={`cursor-pointer border py-1 text-[9px] font-bold uppercase transition-colors ${
                     activeMouth === opt.value
                       ? 'border-[#1EF232] bg-[#1EF232] text-[#0A0A0A]'

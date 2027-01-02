@@ -7,6 +7,7 @@ import {
 import {
   DEFAULT_LAVERNE_RIG,
   type BonePoseOffset,
+  type LaverneBrowVariant,
   type LaverneEyeVariant,
   type LaverneMouthVariant,
   type LavernePartId,
@@ -25,6 +26,10 @@ export type LaverneClipName =
   | 'talk2'
   | 'work'
   | 'suppress'
+  | 'panic_idle'
+  | 'panic_walk'
+  | 'panic_run'
+  | 'death'
 
 export const LAVERNE_CLIP_META: {
   name: LaverneClipName
@@ -40,6 +45,10 @@ export const LAVERNE_CLIP_META: {
   { name: 'talk2', label: 'TALK 2', defaultDurationMs: FRONT_PAGE_CLIP_DURATIONS_MS.talk2, defaultLoop: true, description: 'Hand-gesture talk' },
   { name: 'work', label: 'WORK', defaultDurationMs: FRONT_PAGE_CLIP_DURATIONS_MS.work, defaultLoop: true, description: 'Clipboard & pen scribble' },
   { name: 'suppress', label: 'SUPPRESS', defaultDurationMs: FRONT_PAGE_CLIP_DURATIONS_MS.suppress, defaultLoop: true, description: 'Horizontal aimed crossbow' },
+  { name: 'panic_idle', label: 'PANIC IDLE', defaultDurationMs: FRONT_PAGE_CLIP_DURATIONS_MS.panic_idle, defaultLoop: true, description: 'Head down violent trembling' },
+  { name: 'panic_walk', label: 'PANIC WALK', defaultDurationMs: FRONT_PAGE_CLIP_DURATIONS_MS.panic_walk, defaultLoop: true, description: 'Hunched exhausted shuffle' },
+  { name: 'panic_run', label: 'PANIC RUN', defaultDurationMs: FRONT_PAGE_CLIP_DURATIONS_MS.panic_run, defaultLoop: true, description: 'Hands on head panic sprint' },
+  { name: 'death', label: 'DEATH', defaultDurationMs: FRONT_PAGE_CLIP_DURATIONS_MS.death, defaultLoop: false, description: 'Kneeling collapse onto floor' },
 ]
 
 export type BezierCurve = [number, number, number, number] | 'step'
@@ -88,6 +97,7 @@ export interface BoneKeyframe {
 export interface SpriteKeyframe {
   id: string
   timeMs: number
+  brows?: LaverneBrowVariant
   eye?: LaverneEyeVariant
   mouth?: LaverneMouthVariant
 }
@@ -112,6 +122,7 @@ export interface EvaluatedClipFrame {
   parts: LaverneRigPart[]
   pose: RigPoseMap
   zOverrides: Partial<Record<LavernePartId, number>>
+  brows?: LaverneBrowVariant
   eye?: LaverneEyeVariant
   mouth?: LaverneMouthVariant
 }
@@ -344,6 +355,7 @@ export function evaluateAnimationClip(
   }
 
   // Evaluate sprite swaps track (step behavior)
+  let brows: LaverneBrowVariant | undefined
   let eye: LaverneEyeVariant | undefined
   let mouth: LaverneMouthVariant | undefined
   const spriteKeys = clip.tracks.sprites
@@ -351,19 +363,21 @@ export function evaluateAnimationClip(
     const sorted = [...spriteKeys].sort((a, b) => a.timeMs - b.timeMs)
     for (const sk of sorted) {
       if (sk.timeMs <= timeMs) {
+        if (sk.brows) brows = sk.brows
         if (sk.eye) eye = sk.eye
         if (sk.mouth) mouth = sk.mouth
       }
     }
     // If playhead is before first sprite keyframe in a looping clip, inherit last keyframe
-    if (eye === undefined && mouth === undefined && clip.loop) {
+    if (brows === undefined && eye === undefined && mouth === undefined && clip.loop) {
       const last = sorted[sorted.length - 1]
+      brows = last.brows
       eye = last.eye
       mouth = last.mouth
     }
   }
 
-  return { parts, pose, zOverrides, eye, mouth }
+  return { parts, pose, zOverrides, brows, eye, mouth }
 }
 
 export function hasCustomClipContent(clip: LaverneAnimationClip | undefined | null): boolean {
@@ -400,13 +414,8 @@ function round2(n: number | undefined, fallback = 1): number {
 
 /**
  * Samples the EXACT live front-page animation evaluator (`evaluateFrontPagePose`)
- * into smooth, directly editable keyframes for ANY of the 7 clips (`idle`, `walk`,
- * `dance`, `talk1`, `talk2`, `work`, `suppress`).
- *
- * Uses zero separate dummy/placeholder keyframes: every bone's `tx, ty, rot,
- * scaleX` (including horizontal crossbow `scaleX: -1` in `suppress`), `scaleY`,
- * pivot overrides (`rig_overrides`), `zIndex`, and `eye`/`mouth` sprite swaps
- * come 1-to-1 from `evaluateFrontPagePose`!
+ * into smooth, directly editable keyframes for ANY of the 11 clips (`idle`, `walk`,
+ * `dance`, `talk1`, `talk2`, `work`, `suppress`, `panic_idle`, `panic_walk`, `panic_run`, `death`).
  */
 export function createBaseAnimationClip(clipName: LaverneClipName): LaverneAnimationClip {
   const meta = LAVERNE_CLIP_META.find((m) => m.name === clipName) ?? LAVERNE_CLIP_META[0]
@@ -422,9 +431,11 @@ export function createBaseAnimationClip(clipName: LaverneClipName): LaverneAnima
   }
 
   // First sample all frames from the single front-page evaluator
+  // For non-looping clips like `death`, include exact endpoint `durationMs` so the final resting pose is keyed!
   const frames: { timeMs: number; frame: FrontPagePoseFrame }[] = []
+  const denom = meta.defaultLoop ? sampleCount : Math.max(1, sampleCount - 1)
   for (let i = 0; i < sampleCount; i++) {
-    const timeMs = Math.round((durationMs / sampleCount) * i)
+    const timeMs = Math.round((durationMs / denom) * i)
     frames.push({
       timeMs,
       frame: evaluateFrontPagePose(clipName, timeMs, DEFAULT_LAVERNE_RIG),
@@ -487,18 +498,21 @@ export function createBaseAnimationClip(clipName: LaverneClipName): LaverneAnima
     })
   }
 
-  // Sample eye & mouth sprite transitions directly from `evaluateFrontPagePose`
+  // Sample brows, eye & mouth sprite transitions directly from `evaluateFrontPagePose`
   const sprites: SpriteKeyframe[] = []
+  let lastBrows: LaverneBrowVariant | undefined
   let lastEye: LaverneEyeVariant | undefined
   let lastMouth: LaverneMouthVariant | undefined
   for (const { timeMs, frame } of frames) {
-    if (frame.eye !== lastEye || frame.mouth !== lastMouth) {
+    if (frame.brows !== lastBrows || frame.eye !== lastEye || frame.mouth !== lastMouth) {
       sprites.push({
         id: makeKeyframeId(),
         timeMs,
+        brows: frame.brows,
         eye: frame.eye,
         mouth: frame.mouth,
       })
+      lastBrows = frame.brows
       lastEye = frame.eye
       lastMouth = frame.mouth
     }
@@ -550,13 +564,30 @@ function normalizeBoneKeyframe(raw: unknown): BoneKeyframe | null {
   }
 }
 
+function normalizeBrows(raw: unknown): LaverneBrowVariant | undefined {
+  if (raw === 'normal' || raw === 'panic') return raw
+  return undefined
+}
+
 function normalizeEye(raw: unknown): LaverneEyeVariant | undefined {
-  if (raw === 'open' || raw === 'closed' || raw === 'battle') return raw
+  if (raw === 'open' || raw === 'closed' || raw === 'battle' || raw === 'panic' || raw === 'dead') {
+    return raw
+  }
   return undefined
 }
 
 function normalizeMouth(raw: unknown): LaverneMouthVariant | undefined {
-  if (raw === 'closed' || raw === 'a' || raw === 'e' || raw === 'ou' || raw === 'battle') return raw
+  if (
+    raw === 'closed' ||
+    raw === 'a' ||
+    raw === 'e' ||
+    raw === 'ou' ||
+    raw === 'battle' ||
+    raw === 'panic' ||
+    raw === 'dead'
+  ) {
+    return raw
+  }
   return undefined
 }
 
@@ -614,15 +645,17 @@ export function normalizeAnimationRow(raw: unknown): LaverneAnimationClip | null
       for (const sRaw of tObj.sprites) {
         if (!sRaw || typeof sRaw !== 'object') continue
         const sObj = sRaw as Record<string, unknown>
+        const brows = normalizeBrows(sObj.brows)
         const eye = normalizeEye(sObj.eye)
         const mouth = normalizeMouth(sObj.mouth)
-        if (!eye && !mouth) continue
+        if (!brows && !eye && !mouth) continue
         sprites.push({
           id: typeof sObj.id === 'string' && sObj.id ? sObj.id : makeKeyframeId(),
           timeMs:
             typeof sObj.timeMs === 'number' && Number.isFinite(sObj.timeMs)
               ? Math.max(0, Math.round(sObj.timeMs))
               : 0,
+          brows,
           eye,
           mouth,
         })

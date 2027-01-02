@@ -43,12 +43,15 @@ export type LaverneState =
   | 'TALK'
   | 'ATTACK'
   | 'DANCE'
-  | 'PANIC'
+  | 'PANIC_IDLE'
+  | 'PANIC_WALK'
+  | 'PANIC_RUN'
   | 'DEATH'
 export type WeaponCombatPhase = 'holstered' | 'drawing' | 'aiming' | 'holstering'
 
-export type LaverneEyeVariant = 'open' | 'closed' | 'battle'
-export type LaverneMouthVariant = 'closed' | 'a' | 'e' | 'ou' | 'battle'
+export type LaverneBrowVariant = 'normal' | 'panic'
+export type LaverneEyeVariant = 'open' | 'closed' | 'battle' | 'panic' | 'dead'
+export type LaverneMouthVariant = 'closed' | 'a' | 'e' | 'ou' | 'battle' | 'panic' | 'dead'
 export type LaverneTalkVariant = 1 | 2
 
 export type DawnOrdealType = 'crimson' | 'amber' | 'green' | 'violet'
@@ -66,14 +69,21 @@ export interface LaverneRigPart {
   pivotX: number
   /** Anatomical joint pivot Y in 540x540 rig pixels */
   pivotY: number
-  /** Global back-to-front draw order (1..20; weapon boosts to 25 when drawn) */
+  /** Global back-to-front draw order (1..20; weapon boosts to 12 in front of torso/Arm L & behind Arm R when drawn) */
   zIndex: number
+}
+
+export const LAVERNE_BROW_FILES: Record<LaverneBrowVariant, string> = {
+  normal: '14_brows.png',
+  panic: '14_brows_panic.png',
 }
 
 export const LAVERNE_EYE_FILES: Record<LaverneEyeVariant, string> = {
   open: '15_eyes_open.png',
   closed: '15_eyes_closed.png',
   battle: '15_eyes_battle.png',
+  panic: '15_eyes_panic.png',
+  dead: '15_eyes_dead.png',
 }
 
 export const LAVERNE_MOUTH_FILES: Record<LaverneMouthVariant, string> = {
@@ -82,6 +92,8 @@ export const LAVERNE_MOUTH_FILES: Record<LaverneMouthVariant, string> = {
   e: '16_mouth_e.png',
   ou: '16_mouth_ou.png',
   battle: '16_mouth_battle.png',
+  panic: '16_mouth_panic.png',
+  dead: '16_mouth_dead.png',
 }
 
 /**

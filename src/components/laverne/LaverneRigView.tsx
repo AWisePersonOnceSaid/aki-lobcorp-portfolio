@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import {
+  LAVERNE_BROW_FILES,
   LAVERNE_CANVAS_SIZE,
   LAVERNE_EYE_FILES,
   LAVERNE_MOUTH_FILES,
   SOFT_MESH_SPECS,
   solveForwardKinematics,
+  type LaverneBrowVariant,
   type LaverneEyeVariant,
   type LaverneMouthVariant,
   type LavernePartId,
@@ -40,12 +42,14 @@ export interface LaverneRigViewProps {
   parts: LaverneRigPart[]
   /** Current bone pose offsets */
   pose: RigPoseMap
-  /** Optional explicit per-bone z-index overrides (e.g. Talk 1 arm=21, Work arm=14, Dance arm R=22, Suppress weapon=25) */
+  /** Optional explicit per-bone z-index overrides (e.g. Talk 1 arm=21, Work arm=14, Dance arm R=22, Suppress weapon=12) */
   zOverrides?: Partial<Record<LavernePartId, number>>
   /** Active eye sprite variant */
   eye: LaverneEyeVariant
   /** Active mouth sprite variant */
   mouth: LaverneMouthVariant
+  /** Active brows sprite variant (normal / panic) */
+  brows?: LaverneBrowVariant
   /** Mirror horizontally (`facing === 'right'` on front page, `mirrored === true` in Animator) */
   facingRight?: boolean
   /** Optional root container squash-and-stretch (e.g. landing bounce or dance body bounce) */
@@ -76,8 +80,9 @@ function clamp(v: number, min: number, max: number): number {
 
 /**
  * Deterministic intra-group z-index ordering so parts sharing an overridden zIndex
- * (e.g. Arm L = 14 in WORK or 21 in TALK 1, Arm R = 22 in DANCE) preserve exact
- * sleeve-over-wrist and cloak-over-torso draw order across BOTH front page & Animator.
+ * (e.g. Arm L = 14 in WORK or 21 in TALK 1, Arm R = 22 in DANCE, weapon = 12 in SUPPRESS)
+ * preserve exact sleeve-over-wrist, cloak-over-torso, and Arm R-over-crossbow draw order
+ * across BOTH front page & Animator.
  */
 function computeLayerZIndex(partId: LavernePartId, baseZ: number): number {
   const z10 = Math.round(baseZ) * 10
@@ -94,19 +99,20 @@ function computeLayerZIndex(partId: LavernePartId, baseZ: number): number {
     case 'lower_arm_r':
     case 'cloak_r':
       return z10 + 3
+    case 'weapon':
+      // At baseZ = 12 (Suppress/Attack), weapon = 125:
+      // strictly in front of torso (101), cloak (112/123), & Arm L (31/42/53),
+      // and strictly behind Head (130), Arm R (171/182/193), & Front Hair (200)!
+      return z10 + 5
     default:
       return z10
   }
 }
 
 /**
- * Single shared 26-file Laverne Rig Renderer used identically by BOTH:
+ * Single shared 31-file Laverne Rig Renderer used identically by BOTH:
  * 1. The live public front page (`LaverneStage`)
  * 2. `/admin` -> `7. ANIMATOR` (`AnimatorStageViewport`)
- *
- * Guarantees 100% parity in bone hierarchy, pivots, z-index layering, live Verlet
- * hair/cloak soft-mesh physics, Work clipboard & pen props, horizontal aimed
- * crossbow (`01_weapon.png`), and battle eyes/mouth sprites.
  */
 export function LaverneRigView({
   size,
@@ -115,6 +121,7 @@ export function LaverneRigView({
   zOverrides = {},
   eye,
   mouth,
+  brows = 'normal',
   facingRight = true,
   bodyScaleX = 1,
   bodyScaleY = 1,
@@ -307,6 +314,7 @@ export function LaverneRigView({
       data-work-props={workPropsVisible ? 'true' : 'false'}
       data-eye-variant={eye}
       data-mouth-variant={mouth}
+      data-brows-variant={brows}
       className="pointer-events-none relative h-full w-full origin-bottom"
       style={{
         transform: `scaleX(${(facingRight ? -1 : 1) * bodyScaleX}) scaleY(${bodyScaleY})`,
@@ -348,7 +356,9 @@ export function LaverneRigView({
         }
 
         let filename = part.filename
-        if (part.id === 'eyes') {
+        if (part.id === 'brows') {
+          filename = LAVERNE_BROW_FILES[brows]
+        } else if (part.id === 'eyes') {
           filename = LAVERNE_EYE_FILES[eye]
         } else if (part.id === 'mouth') {
           filename = LAVERNE_MOUTH_FILES[mouth]

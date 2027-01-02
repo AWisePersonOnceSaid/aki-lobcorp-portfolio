@@ -423,8 +423,8 @@ export function WelfareTeamSection({ onJump }: WelfareTeamSectionProps) {
                 </div>
               ) : null}
 
-              {/* Direct Interactive Buttons: [Talk] [Dance] [Trigger Dawn Ordeal / Suppress] */}
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {/* Direct Interactive Buttons: [Talk] [Dance] [Panic] + [Trigger Dawn Ordeal / Suppress] */}
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 <button
                   id="laverne-deck-talk"
                   type="button"
@@ -445,6 +445,17 @@ export function WelfareTeamSection({ onJump }: WelfareTeamSectionProps) {
                 >
                   <Sparkles className="h-3.5 w-3.5" />
                   <span>[DANCE]</span>
+                </button>
+
+                <button
+                  id="laverne-deck-panic"
+                  type="button"
+                  disabled={plainMode || !supportsLaverne || !showSprite}
+                  onClick={() => dispatchLaverneAction('panic')}
+                  className="clip-chamfer-sm inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 border border-[#FF5964] bg-[#2B1014] px-3 py-2 font-mono text-xs font-bold tracking-[0.08em] text-[#FF8A93] uppercase transition-colors hover:bg-[#FF5964] hover:text-[#0A0A0A] disabled:cursor-not-allowed disabled:opacity-45 sm:min-h-0 sm:text-[11px]"
+                >
+                  <AlertOctagon className="h-3.5 w-3.5" />
+                  <span>[PANIC]</span>
                 </button>
               </div>
 
